@@ -7,7 +7,7 @@ Base: estudo dos frameworks Fabro, heliohq/ship e OpenHands, e o estudo arXiv 26
 ## Âmbito
 
 - **Fluxo completo:** mudança de comportamento, de contrato de API, de schema ou de dados; qualquer código que toque uma regra documentada. Na dúvida, completo.
-- **Fluxo leve** (lint, testes e a razão escrita no PR): texto, documentação sem regra, estilo visual sem comportamento.
+- **Fluxo leve** (`npm run verify` ou o equivalente do projeto, e a razão escrita no PR declarada como `Âmbito: leve`): texto, documentação sem regra, estilo visual sem comportamento.
 
 ## Fases (cada uma gera um artefato e tem um portão)
 

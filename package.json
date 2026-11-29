@@ -13,6 +13,7 @@
     "test": "tsx --test \"src/**/*.test.ts\" \"tests/**/*.test.ts\"",
     "test:integrations:live": "RUN_LIVE_INTEGRATION_TESTS=1 tsx --test tests/api/integrations.live.test.ts",
     "lint": "tsc --noEmit",
+    "verify": "bash scripts/verify.sh",
     "test:e2e": "playwright test"
   },
   "dependencies": {
