@@ -12,9 +12,9 @@
 #
 # Depois, no ruleset da branch padrão, exija o check do job "gate". Sem essa exigência o portão só informa.
 #
-# Limite declarado: o número da revisão ("P1 = 0, P2 = 0") é digitado pelo autor do PR. O verificador independente
-# é o revisor com contexto limpo (fase 5 do fluxo). Este portão garante que a seção existe, que as caixas foram
-# marcadas e que o resultado foi preenchido; não prova que a revisão aconteceu.
+# Limite declarado: o portão confere a forma, não a verdade. Garante que a seção existe, que o âmbito está declarado
+# uma vez, que no fluxo completo nenhuma caixa está aberta e que o resultado "P1 = 0, P2 = 0" está num item marcado,
+# e que nenhum campo ficou em branco. Não prova que a revisão aconteceu: isso é o revisor com contexto limpo (fase 5).
 
 name: flow-gate
 
@@ -31,35 +31,57 @@ jobs:
         env:
           BODY: ${{ github.event.pull_request.body }}
         run: |
-          set -euo pipefail
-          printf '%s' "$BODY" > "$RUNNER_TEMP/pr-body.md"
-          f="$RUNNER_TEMP/pr-body.md"
-          fail=0
-          say() { echo "::error::$1"; fail=1; }
+          python3 - <<'PY'
+          import os, re, sys
 
-          if ! grep -q '^## Fluxo de implementação' "$f"; then
-            echo "::error::Falta a seção '## Fluxo de implementação' na descrição do PR."
-            exit 1
-          fi
-          section="$(awk '/^## Fluxo de implementação/{on=1;next} /^## /{on=0} on' "$f")"
+          raw = os.environ.get("BODY", "")
+          heading = re.compile(r"^## Fluxo de implementação", re.M)
+          if not heading.search(raw):
+              print("::error::Falta a seção '## Fluxo de implementação' na descrição do PR.")
+              sys.exit(1)
 
-          # Em qualquer âmbito: campo em branco (____ ou __) é recusado.
-          if grep -qE '_{2,}' <<< "$section"; then
-            say "Há campos em branco (____) na seção do fluxo. Preencha ou apague a linha."
-          fi
+          def section(text):
+              lines = text.splitlines()
+              out, on = [], False
+              for line in lines:
+                  if line.startswith("## "):
+                      on = bool(heading.match(line))
+                      continue
+                  if on:
+                      out.append(line)
+              return "\n".join(out)
 
-          if grep -qiE 'Âmbito[^:]*:[[:space:]]*leve' <<< "$section"; then
-            echo "Fluxo leve declarado: sem caixas nem revisão independente."
-          else
-            # Fluxo completo: nenhuma caixa desmarcada, em nenhum formato de lista (-, *, +, recuada).
-            if grep -qE '\[ \]' <<< "$section"; then
-              say "Há itens do fluxo sem marcar. Marque só o que foi feito, ou declare o âmbito leve."
-            fi
-            # A revisão é um item marcado com o resultado exato, fora de comentário HTML, e o número não pode continuar.
-            if ! grep -qE '^[[:space:]]*[-*+][[:space:]]+\[[xX]\][^<]*P1 = 0, P2 = 0([^0-9]|$)' <<< "$section"; then
-              say "A revisão independente precisa de um item marcado com 'P1 = 0, P2 = 0' (sem comentário HTML)."
-            fi
-          fi
+          raw_sec = section(raw)
+          # Comentários HTML e blocos de código não contam: o que a pessoa lê na página é o que vale.
+          visible = re.sub(r"<!--.*?-->", "", raw_sec, flags=re.S)
+          visible = re.sub(r"```.*?```", "", visible, flags=re.S)
+          visible = re.sub(r"`[^`\n]*`", "", visible)  # código inline: não é caixa nem resultado
 
-          [ "$fail" -eq 0 ] && echo "Seção do fluxo válida."
-          exit "$fail"
+          errors = []
+
+          # Em qualquer âmbito: campo em branco (____ ou __ isolado) é recusado.
+          if re.search(r"(^|[^A-Za-z0-9_])_{2,}([^A-Za-z0-9_]|$)", raw_sec, re.M):
+              errors.append("Há campos em branco (____) na seção do fluxo. Preencha ou apague a linha.")
+
+          keep_code = re.sub(r"<!--.*?-->", "", raw_sec, flags=re.S)
+          keep_code = re.sub(r"```.*?```", "", keep_code, flags=re.S)
+          ambito = [l for l in keep_code.splitlines() if re.match(r"^\s*[-*+]\s+(Âmbito|Ambito)", l)]
+          if len(ambito) != 1:
+              errors.append("A seção precisa de exatamente uma linha de Âmbito (item de lista).")
+              light = False
+          else:
+              light = bool(re.search(r"(Âmbito|Ambito)[^:]*:\s*`?leve", ambito[0], re.I))
+
+          if not light:
+              if re.search(r"\[\s*\]", visible):
+                  errors.append("Há itens do fluxo sem marcar. Marque só o que foi feito, ou declare o âmbito leve.")
+              exact = re.compile(r"^\s*[-*+]\s+\[[xX]\]\s*Revisão[^:\n]*:\s*P1 = 0, P2 = 0\s*$", re.M)
+              if not exact.search(visible):
+                  errors.append("A revisão independente precisa de um item marcado que termine com 'P1 = 0, P2 = 0' (fora de comentário e de código).")
+
+          for e in errors:
+              print("::error::" + e)
+          if errors:
+              sys.exit(1)
+          print("Seção do fluxo válida (âmbito leve)." if light else "Seção do fluxo válida (âmbito completo).")
+          PY
