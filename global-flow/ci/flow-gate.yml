@@ -43,15 +43,23 @@ jobs:
           fi
           section="$(awk '/^## Fluxo de implementação/{on=1;next} /^## /{on=0} on' "$f")"
 
-          if grep -q '^- \[ \]' <<< "$section"; then
-            say "Há itens do fluxo sem marcar (linhas '- [ ]'). Marque só o que foi feito, ou justifique nas regras de parada."
-          fi
-          if ! grep -qE 'P1 = 0, P2 = 0' <<< "$section"; then
-            say "A revisão independente precisa registrar 'P1 = 0, P2 = 0'."
-          fi
-          if grep -qE 'P1 = __|P2 = __' <<< "$section"; then
-            say "O campo da revisão ainda tem o marcador __; preencha com o resultado."
+          # Em qualquer âmbito: campo em branco (____ ou __) é recusado.
+          if grep -qE '_{2,}' <<< "$section"; then
+            say "Há campos em branco (____) na seção do fluxo. Preencha ou apague a linha."
           fi
 
-          [ "$fail" -eq 0 ] && echo "Seção do fluxo presente, revisão zerada e nenhuma caixa aberta."
+          if grep -qiE 'Âmbito[^:]*:[[:space:]]*leve' <<< "$section"; then
+            echo "Fluxo leve declarado: sem caixas nem revisão independente."
+          else
+            # Fluxo completo: nenhuma caixa desmarcada, em nenhum formato de lista (-, *, +, recuada).
+            if grep -qE '\[ \]' <<< "$section"; then
+              say "Há itens do fluxo sem marcar. Marque só o que foi feito, ou declare o âmbito leve."
+            fi
+            # A revisão é um item marcado com o resultado exato, fora de comentário HTML, e o número não pode continuar.
+            if ! grep -qE '^[[:space:]]*[-*+][[:space:]]+\[[xX]\][^<]*P1 = 0, P2 = 0([^0-9]|$)' <<< "$section"; then
+              say "A revisão independente precisa de um item marcado com 'P1 = 0, P2 = 0' (sem comentário HTML)."
+            fi
+          fi
+
+          [ "$fail" -eq 0 ] && echo "Seção do fluxo válida."
           exit "$fail"

@@ -29,7 +29,7 @@ Um branch existe para conduzir um único trabalho e deve ser mergeado e excluíd
 
 Base: o estudo de frameworks de agentes (Fabro, heliohq/ship, OpenHands) e a auditoria de um fluxo com spec em portões (arXiv 2611.05094, 2026-11). A lição que mais pesou: controles que são só instrução são seguidos pelo mesmo modelo que executa a tarefa, e o estudo mediu que falham. Por isso cada portão aqui tem um verificador fora do agente: o CI, o revisor com contexto limpo ou o usuário. Nada disso se declara sozinho.
 
-**Âmbito.** Fluxo completo: mudança de comportamento visível; `api/`; `src/context/` ou `src/utils/` que toque um invariante `INV-…`; migração ou schema; dados do catálogo. Fluxo leve (só lint, `npm test` e a razão escrita no PR): texto, documentação sem regra, CSS sem comportamento. Na dúvida, completo.
+**Âmbito.** Fluxo completo: mudança de comportamento visível; `api/`; `src/context/` ou `src/utils/` que toque um invariante `INV-…`; migração ou schema; dados do catálogo. Fluxo leve (`npm run verify` e a razão escrita no PR, declarada como `Âmbito: leve`): texto, documentação sem regra, CSS sem comportamento. Na dúvida, completo.
 
 **Fases** (cada uma gera um artefato e tem um portão):
 
@@ -51,7 +51,7 @@ Base: o estudo de frameworks de agentes (Fabro, heliohq/ship, OpenHands) e a aud
 | --- | --- | --- |
 | Este texto | o próprio agente | fraca: só instrução |
 | Checklist do template de PR | revisor humano | média: depende de quem revisa |
-| Portão de PR `flow.yml` (ativo neste repositório) | GitHub | média: confere a seção e as caixas, não o conteúdo da revisão |
+| Portão de PR `flow.yml` (ativo neste repositório) | GitHub | média: confere a seção, as caixas, os campos em branco e o resultado da revisão escrito; não confere se a revisão aconteceu |
 | Revisão com contexto limpo (fase 5) | subagente separado | média: depende do checklist |
 | Job `checks` obrigatório na `main` | GitHub | forte: pendente, ação do usuário |
 | Hooks do harness | ferramenta local | forte: não configurado no repositório |

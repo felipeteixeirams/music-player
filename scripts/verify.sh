@@ -4,6 +4,7 @@
 # O ponta a ponta (npm run test:e2e -- --trace off) não entra aqui: roda quando a mudança toca código (regra no AGENTS.md).
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# Pressupõe `npm ci` já feito (o CI roda `npm ci` antes; depois de mudar dependências, rode-o localmente).
 
 npm run lint
 npm test
