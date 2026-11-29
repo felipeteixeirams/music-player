@@ -36,7 +36,7 @@ Base: o estudo de frameworks de agentes (Fabro, heliohq/ship, OpenHands) e a aud
 1. **Domínio e spec.** Ler `docs/README.md`, o master e os satélites. Escrever: objetivo, critérios de aceite numerados (AC1, AC2…), invariantes tocados e a lista exata de arquivos que serão alterados. Artefato: seção "Spec" na descrição do PR (ou no commit de documentação). Portão: decisão de domínio vai ao usuário no formato de pergunta, com contexto, alternativas e recomendação.
 2. **Testes antes do código.** Um teste por AC: unitário, ou ponta a ponta quando o comportamento é visível. O teste de cada invariante cita o id. Rodar e registrar que os testes novos **falham** antes da mudança (RED). Portão: falha registrada.
 3. **Implementação.** Só nos arquivos da lista da spec. Arquivo fora da lista: parar e reportar. Commits pequenos, um por AC quando possível.
-4. **Verificação por ferramenta.** `npm run lint`, `npm test`, `npm run test:e2e -- --trace off` e o job `checks` verde. O agente cita a saída ou o link da execução; "passou" sem saída não vale. Portão: CI verde.
+4. **Verificação por ferramenta.** `npm run verify` antes de cada commit de implementação (tipos, testes e build com bundle limpo, o mesmo que o job `static` do CI). Quando a mudança toca `src/`, `api/`, `public/`, `tests/`, `scripts/` ou a configuração, também `npm run test:e2e -- --trace off`. Portão: job `checks` verde. O agente cita a saída ou o link da execução; "passou" sem saída não vale.
 5. **Revisão independente.** Um subagente novo, com contexto limpo, recebe só: a spec, o diff, os invariantes tocados e um checklist fechado (invariante violado? teste sem id? AC sem teste? segredo em log? resposta de `api/` que quebra cliente antigo? cache sem as duas chaves? layout sem `--safe-bottom`?). Não recebe a conversa de implementação. Saída: achados com arquivo:linha em P1, P2 ou P3. Portão: zero P1 e zero P2. No máximo duas rodadas de correção; depois, parar e reportar. Re-revisão só da parte corrigida.
 6. **Aparelho.** Se o PR toca reprodução, login, sincronização, tela cheia ou layout, a descrição diz o que foi testado no iPhone e o que não foi. Quem marca "testado em aparelho" é o usuário. O agente nunca marca.
 7. **Entrega.** PR só quando o usuário pedir (regra já existente). Depois de aberto, o CI é o portão: no máximo três tentativas de correção, depois parar e reportar.
@@ -51,11 +51,12 @@ Base: o estudo de frameworks de agentes (Fabro, heliohq/ship, OpenHands) e a aud
 | --- | --- | --- |
 | Este texto | o próprio agente | fraca: só instrução |
 | Checklist do template de PR | revisor humano | média: depende de quem revisa |
+| Portão de PR `flow.yml` (ativo neste repositório) | GitHub | média: confere a seção e as caixas, não o conteúdo da revisão |
 | Revisão com contexto limpo (fase 5) | subagente separado | média: depende do checklist |
 | Job `checks` obrigatório na `main` | GitHub | forte: pendente, ação do usuário |
 | Hooks do harness | ferramenta local | forte: não configurado no repositório |
 
-Enquanto o job `checks` não for obrigatório, o fluxo depende de disciplina. Não vender como garantia.
+Enquanto o job `checks` e o portão `flow` não forem exigidos pela regra da `main` (ruleset), o fluxo depende de disciplina. Não vender como garantia.
 
 ## Dependências
 

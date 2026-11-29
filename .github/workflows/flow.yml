@@ -1,0 +1,11 @@
+# Portão do fluxo de implementação (AGENTS.md): reprova PR sem a seção "Fluxo de implementação" preenchida.
+# A lógica fica em flow-gate.yml, o mesmo arquivo que o pacote global (global-flow/) distribui.
+name: flow
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+jobs:
+  gate:
+    uses: ./.github/workflows/flow-gate.yml

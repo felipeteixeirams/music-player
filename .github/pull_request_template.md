@@ -12,6 +12,7 @@
 
 ## Verificação
 
+- [ ] `npm run verify` passa (resultado: ____).
 - [ ] `npm run lint`, `npm test` e `npm run test:e2e` passam (resultado: ____).
 - [ ] Mudança visível ganhou ou atualizou um teste de ponta a ponta.
 
