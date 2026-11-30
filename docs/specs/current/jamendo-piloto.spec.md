@@ -1,6 +1,6 @@
 # Piloto: faixa completa com Jamendo, com a tela bloqueada
 
-Status: **proposta, nada implementado.** Decisão Q1 aprovada em 2026-11-30 (piloto com Jamendo; YouTube segue como estado atual). Os itens D1 a D4 abaixo dependem do usuário. Pertence ao master [Integrações musicais e reprodução](../../masters/music-integrations.md). Nasce do [discovery de reprodução](background-playback-discovery.spec.md).
+Status: **proposta, nada implementado.** Decisão Q1 aprovada em 2026-11-30 (piloto com Jamendo; YouTube segue como estado atual). Os itens D1 a D4 abaixo dependem do usuário. Pertence ao master [Integrações musicais e reprodução](../../masters/music-integrations.md). Nasce do discovery de reprodução com a tela bloqueada (ainda só no branch `fix/capas-faixas-itunes-dados-3`, sem PR).
 
 Rótulos de evidência: ✅ medido neste projeto; 🔎 conferido no código; 📖 fonte externa (link); 💭 hipótese.
 
