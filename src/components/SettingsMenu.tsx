@@ -11,6 +11,16 @@ import { AdminPanel } from './AdminPanel';
 import { BackgroundLab } from './BackgroundLab';
 import { ThemeChooser } from './ThemeChooser';
 import { FeedbackSheet } from './FeedbackSheet';
+import { Tv, Infinity as InfinityIcon } from 'lucide-react';
+import { useTvMode } from '../hooks/useTvMode';
+import type { TvModePreference } from '../utils/tvMode';
+import { useAudio } from '../context/AudioContext';
+
+const TV_PREF_OPTIONS: { value: TvModePreference; label: string }[] = [
+  { value: 'auto', label: 'Automático' },
+  { value: 'on', label: 'Ativado' },
+  { value: 'off', label: 'Desativado' }
+];
 
 /** Initial of the account, for the round avatar. */
 const initialOf = (email: string | null): string => (email ?? '?').trim().charAt(0).toUpperCase() || '?';
@@ -40,6 +50,8 @@ export const SettingsMenu: React.FC<SettingsMenuProps> = ({ isOpen, onClose, onO
   const [labOpen, setLabOpen] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const { tvPerf, preference: tvPref, setPreference: setTvPref } = useTvMode();
+  const { autoplayEnabled, toggleAutoplay } = useAudio();
 
   useEffect(() => {
     if (!isOpen || !enabled) return;
@@ -108,6 +120,65 @@ export const SettingsMenu: React.FC<SettingsMenuProps> = ({ isOpen, onClose, onO
             />
           </div>
         </section>
+
+        <Section
+          title="TV e Desempenho"
+          footer={
+            tvPerf
+              ? 'Desfoque e animações pesadas desativados para manter a fluidez em Smart TVs.'
+              : 'No modo automático, TVs detectadas desativam efeitos pesados de vidro e animações.'
+          }
+        >
+          <div className="space-y-2.5 px-4 py-3">
+            <div className="flex items-center gap-2.5 text-[15px] text-label">
+              <Tv className="h-4 w-4 text-accent" aria-hidden="true" />
+              <span>Modo TV / Desempenho leve</span>
+            </div>
+            <div role="radiogroup" aria-label="Modo TV e desempenho" className="flex rounded-lg bg-fill-tertiary p-0.5">
+              {TV_PREF_OPTIONS.map((opt) => (
+                <button
+                  key={opt.value}
+                  role="radio"
+                  aria-checked={tvPref === opt.value}
+                  onClick={() => setTvPref(opt.value)}
+                  className={`flex-1 rounded-md py-1 text-[13px] transition-colors ${
+                    tvPref === opt.value ? 'bg-segment font-semibold text-label shadow-sm' : 'text-label-secondary'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </Section>
+
+        <Section
+          title="Reprodução"
+          footer="Quando uma lista termina e a repetição está desativada, músicas parecidas continuam tocando."
+        >
+          <button
+            type="button"
+            role="switch"
+            aria-checked={autoplayEnabled}
+            onClick={toggleAutoplay}
+            className="flex w-full items-center gap-3 px-4 py-3 text-left text-[15px] text-label"
+          >
+            <InfinityIcon className="h-4 w-4 text-accent" aria-hidden="true" />
+            <span className="flex-1">Reprodução automática</span>
+            <span
+              aria-hidden="true"
+              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
+                autoplayEnabled ? 'bg-accent' : 'bg-fill-tertiary'
+              }`}
+            >
+              <span
+                className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+                  autoplayEnabled ? 'translate-x-5' : 'translate-x-0.5'
+                }`}
+              />
+            </span>
+          </button>
+        </Section>
 
         <Section title="Armazenamento e dados">
           <button

@@ -308,9 +308,16 @@ export async function stubApi(target: Page, options: { videoIds?: string[]; sign
       return json(route, { videoIds: options.videoIds ?? [] });
     }
     if (url.pathname === '/api/smart-playlist') {
-      // "Adicionar mais" asks with `exclude`: the stub answers with new tracks only (the server never repeats the list)
-      const body = JSON.parse(route.request().postData() ?? '{}') as { exclude?: { id: string }[]; targetCount?: number };
+      const body = JSON.parse(route.request().postData() ?? '{}') as {
+        mode?: string;
+        playlistTracks?: { id?: string }[];
+        exclude?: { id: string }[];
+        targetCount?: number;
+      };
       const excluded = new Set((body.exclude ?? []).map((item) => item.id));
+      for (const item of body.playlistTracks ?? []) {
+        if (item.id) excluded.add(item.id);
+      }
       const pool = [
         track(801, 'Bohemian Rhapsody', 'Queen', 'A Night at the Opera'),
         track(802, 'Hotel California', 'Eagles', 'Hotel California'),
@@ -333,6 +340,18 @@ export async function stubApi(target: Page, options: { videoIds?: string[]; sign
         track(819, 'Livin on a Prayer', 'Bon Jovi', 'Slippery When Wet'),
         track(820, 'Jump', 'Van Halen', '1984')
       ];
+      if (body.mode === 'suggestions') {
+        const tracks = pool
+          .filter((t) => !excluded.has(t.id))
+          .slice(0, body.targetCount ?? 14)
+          .map((t) => ({ ...t, sources: { ...t.sources, previewUrl: SILENT_PREVIEW } }));
+        return json(route, withCdnCovers({
+          tracks,
+          source: (body.playlistTracks?.length ?? 0) > 0 ? 'playlist' : 'popular',
+          engine: 'hybrid'
+        }));
+      }
+      // "Adicionar mais" asks with `exclude`: the stub answers with new tracks only (the server never repeats the list)
       const tracks = pool.filter((t) => !excluded.has(t.id)).slice(0, body.targetCount ?? 10);
       return reply(route, {
         title: 'Seleção Rock Clássico',
@@ -352,6 +371,43 @@ export async function stubApi(target: Page, options: { videoIds?: string[]; sign
           deliveredCount: 3,
           excludedTypes: ['podcast', 'curated_playlist', 'audiobook']
         }
+      });
+    }
+    if (url.pathname === '/api/spotify-import') {
+      const body = JSON.parse(route.request().postData() ?? '{}') as { action?: string; items?: { title: string; artist: string }[] };
+      if (body.action === 'read') {
+        return json(route, {
+          playlistId: '37i9dQZF1DXcBWIGoYBM5M',
+          title: 'Minha Playlist do Spotify',
+          totalCount: 3,
+          truncated: false,
+          tracks: [
+            { title: 'Música Spotify Um', artist: 'Artista Spotify', durationMs: 180000 },
+            { title: 'Música Spotify Dois', artist: 'Artista Spotify', durationMs: 180000 },
+            { title: 'Música Rara Indisponível', artist: 'Artista Desconhecido', durationMs: 180000 }
+          ]
+        });
+      }
+      if (body.action === 'match') {
+        return reply(route, {
+          matched: [
+            track(901, 'Música Spotify Um', 'Artista Spotify'),
+            track(902, 'Música Spotify Dois', 'Artista Spotify')
+          ],
+          unmatched: [
+            { title: 'Música Rara Indisponível', artist: 'Artista Desconhecido' }
+          ]
+        });
+      }
+      return reply(route, {
+        title: 'Minha Playlist do Spotify',
+        matched: [
+          track(901, 'Música Spotify Um', 'Artista Spotify'),
+          track(902, 'Música Spotify Dois', 'Artista Spotify')
+        ],
+        unmatched: [
+          { title: 'Música Rara Indisponível', artist: 'Artista Desconhecido' }
+        ]
       });
     }
     return route.continue();

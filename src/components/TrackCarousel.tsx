@@ -67,7 +67,7 @@ export const TrackCarousel: React.FC<TrackCarouselProps> = ({
           return (
             <div
               key={track.id}
-              className="snap-start shrink-0 w-[148px] sm:w-[164px] flex flex-col group"
+              className="snap-start shrink-0 w-[148px] sm:w-[164px] lg:w-[180px] flex flex-col group"
             >
               {/* Artwork Container */}
               <div

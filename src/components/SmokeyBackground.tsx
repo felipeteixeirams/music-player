@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { allowsWebGlBackground } from '../utils/webglBackground';
+import { TV_MODE_EVENT, isTvModeActive } from '../utils/tvMode';
 
 const VERTEX = `
   attribute vec4 a_position;
@@ -73,8 +74,19 @@ function accentOf(element: Element): string {
  */
 export const SmokeyBackground: React.FC<SmokeyBackgroundProps> = ({ className = '' }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  // Without WebGL (not allowed here, unavailable, or lost while the app was away) only the CSS glow stays, no canvas at all
-  const [useCanvas, setUseCanvas] = useState(() => allowsWebGlBackground(navigator.userAgent));
+  // Without WebGL (not allowed here, TV mode active, unavailable, or lost) only the CSS glow stays, no canvas at all
+  const [useCanvas, setUseCanvas] = useState(
+    () => allowsWebGlBackground(navigator.userAgent) && !isTvModeActive()
+  );
+
+  useEffect(() => {
+    const syncTv = () => {
+      const allowed = allowsWebGlBackground(navigator.userAgent) && !isTvModeActive();
+      setUseCanvas(allowed);
+    };
+    window.addEventListener(TV_MODE_EVENT, syncTv);
+    return () => window.removeEventListener(TV_MODE_EVENT, syncTv);
+  }, []);
 
   useEffect(() => {
     const canvas = canvasRef.current;

@@ -32,6 +32,7 @@ import { QueueList } from './QueueList';
 import { RemoteImage } from './RemoteImage';
 import { ArtistAlbumActionSheet } from './ArtistAlbumActionSheet';
 import { triggerHaptic } from '../utils/haptics';
+import { useTvMode } from '../hooks/useTvMode';
 
 interface ExpandedPlayerProps {
   onNavigateToArtist?: (artistName: string) => void;
@@ -143,6 +144,7 @@ export const ExpandedPlayer: React.FC<ExpandedPlayerProps> = ({
   } = useAudio();
   const { openAddToPlaylist, playlists } = usePlaylists();
   const follows = usePodcastFollows();
+  const { isLandscapePlayer, tvPerf } = useTvMode();
 
   // What fills the middle of the screen: the cover, the lyrics or the list of what plays next (the bottom buttons toggle them)
   const [view, setView] = useState<'cover' | 'lyrics' | 'queue'>('cover');
@@ -185,7 +187,7 @@ export const ExpandedPlayer: React.FC<ExpandedPlayerProps> = ({
     setSyncedLyrics([]);
     setLyricsSynced(false);
 
-    fetchSyncedLyrics(currentTrack.artist, currentTrack.title).then((res) => {
+    fetchSyncedLyrics(currentTrack.artist, currentTrack.title, currentTrack.duration).then((res) => {
       if (isMounted) {
         if (res.syncedLines.length > 0) {
           setSyncedLyrics(res.syncedLines);
@@ -218,6 +220,15 @@ export const ExpandedPlayer: React.FC<ExpandedPlayerProps> = ({
   const hasMenu = true;
   // A track without lyrics falls back to the cover; a live station has no queue to show
   const activeView = view === 'lyrics' && !hasLyrics ? 'cover' : view === 'queue' && isLive ? 'cover' : view;
+  // In 2-column landscape/TV mode, the right column displays lyrics (when available) or queue alongside the cover
+  const landscapeRightView: 'lyrics' | 'queue' | 'empty' =
+    view === 'queue' && !isLive
+      ? 'queue'
+      : hasLyrics
+      ? 'lyrics'
+      : !isLive
+      ? 'queue'
+      : 'empty';
   const show = currentTrack.podcast
     ? { id: currentTrack.podcast.showId, title: currentTrack.podcast.showTitle, author: currentTrack.podcast.showAuthor ?? currentTrack.artist, coverUrl: currentTrack.podcast.showCoverUrl ?? currentTrack.coverUrl }
     : null;
@@ -309,12 +320,280 @@ export const ExpandedPlayer: React.FC<ExpandedPlayerProps> = ({
     }
   };
 
+  const artworkElement = (
+    <div
+      onTouchStart={handleCoverTouchStart}
+      onTouchMove={handleCoverTouchMove}
+      onTouchEnd={handleCoverTouchEnd}
+      className={
+        isLandscapePlayer
+          ? 'flex items-center justify-center touch-pan-y'
+          : 'flex-1 flex items-center justify-center my-3 max-h-[420px] touch-pan-y'
+      }
+    >
+      <div
+        className={`relative aspect-square mx-auto transition-transform ${
+          isLandscapePlayer
+            ? 'w-[min(400px,46dvh,38vw)]'
+            : 'w-full max-w-[320px]'
+        }`}
+        style={{
+          transform: coverDragX !== 0 ? `translateX(${coverDragX}px) rotate(${coverDragX * 0.04}deg)` : undefined,
+          transition: coverDragX !== 0 ? 'none' : 'transform 0.3s cubic-bezier(0.16, 1, 0.3, 1)'
+        }}
+      >
+        {/* Atmospheric Ambient Glow behind the cover (hidden on TV performance mode) */}
+        <div
+          className={`tv-ambient-glow absolute -inset-4 rounded-3xl blur-2xl transition-all duration-700 pointer-events-none ${
+            isPlaying ? 'opacity-50 scale-100 ambient-glow-pulse' : 'opacity-15 scale-90'
+          }`}
+          style={{
+            background: `radial-gradient(circle at center, ${coverColor ?? 'rgba(235, 72, 84, 0.45)'} 0%, transparent 75%)`
+          }}
+          aria-hidden="true"
+        />
+
+        {/* The cover shrinks when paused and grows back on play, as in Apple Music */}
+        <div
+          className={`relative w-full h-full rounded-card overflow-hidden shadow-2xl shadow-black/80 transition-transform duration-500 bg-elevated-2 flex items-center justify-center ring-[0.5px] ring-white/10 ${
+            isPlaying ? 'scale-100' : 'scale-[0.86]'
+          }`}
+        >
+          {/* Specular glass reflection at top edge */}
+          <div className="absolute inset-x-0 top-0 h-1/3 bg-gradient-to-b from-white/[0.14] to-transparent pointer-events-none z-10" />
+
+          <RemoteImage
+            src={currentTrack.coverUrl}
+            alt={`Capa do álbum ${currentTrack.album}`}
+            referrerPolicy="no-referrer"
+            className="w-full h-full object-cover"
+            onError={(e) => {
+              (e.currentTarget as HTMLElement).style.display = 'none';
+            }}
+          />
+        </div>
+      </div>
+    </div>
+  );
+
+  const metadataRow = (
+    <div className={`flex items-center justify-between gap-3 ${isLandscapePlayer ? 'mt-4 w-full max-w-[min(400px,40vw)]' : 'my-2'}`}>
+      <div className="min-w-0 pr-2 text-left">
+        <h2 className={`font-bold text-label truncate tracking-tight ${isLandscapePlayer ? 'text-[20px] lg:text-[24px]' : 'text-[22px]'}`}>
+          {currentTrack.title}
+        </h2>
+        <button
+          type="button"
+          onClick={() => setIsActionSheetOpen(true)}
+          className={`text-label-secondary hover:text-label truncate text-left active:opacity-60 transition-opacity block max-w-full ${
+            isLandscapePlayer ? 'text-[16px] lg:text-[18px]' : 'text-[20px]'
+          }`}
+          aria-label={`Opções do artista ${currentTrack.artist}`}
+        >
+          {currentTrack.artist}
+        </button>
+      </div>
+
+      {saveButton}
+    </div>
+  );
+
+  const progressBlock = isRadio ? (
+    <div className="my-2 flex items-center justify-center h-[42px]" role="status">
+      {isLive ? (
+        <span className="flex items-center gap-2 rounded-full material-ultrathin px-3 py-1 text-[11px] font-bold tracking-widest text-label">
+          <span className={`w-2 h-2 rounded-full bg-accent ${isPlaying && !tvPerf ? 'animate-pulse' : 'opacity-80'}`} aria-hidden="true" />
+          AO VIVO
+        </span>
+      ) : (
+        <span className="flex items-center gap-2 rounded-full material-ultrathin px-3 py-1 text-[13px] font-semibold text-label">
+          <Radio className="w-3.5 h-3.5" aria-hidden="true" />
+          Rádio {radioStation?.name}
+        </span>
+      )}
+    </div>
+  ) : (
+    <div className="space-y-1.5 my-1.5">
+      <PlaybackProgress
+        isScrubbing={isScrubbing}
+        scrubTime={scrubTime}
+        onScrubStart={() => setIsScrubbing(true)}
+        onScrubChange={setScrubTime}
+        onScrubCommit={handleSliderCommit}
+      />
+    </div>
+  );
+
+  const transportControls = isPodcast ? (
+    <div className="flex items-center justify-between px-1 my-1.5">
+      <button onClick={playPrevious} aria-label="Episódio anterior" className="w-12 h-12 flex items-center justify-center text-label active:scale-90 transition-all">
+        <SkipBack className="w-7 h-7 fill-current" />
+      </button>
+      <button onClick={() => skipBy(-15)} aria-label="Voltar 15 segundos" className="relative w-14 h-14 flex items-center justify-center text-label active:scale-90 transition-all">
+        <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.5-5.8" /><path d="M4 4v4h4" /></svg>
+        <span className="absolute mt-[3px] text-[12px] font-bold" aria-hidden="true">15</span>
+      </button>
+      <button
+        onClick={togglePlayPause}
+        aria-label={playbackLabel(playback, { pause: 'Pausar reprodução', play: 'Iniciar reprodução', loading: 'Carregando reprodução' })}
+        aria-busy={playback === 'loading'}
+        className="w-[64px] h-[64px] lg:w-[68px] lg:h-[68px] rounded-full flex items-center justify-center text-label active:scale-90 transition-all"
+      >
+        <PlaybackIcon state={playback} className="w-11 h-11" playOffset="ml-1" />
+      </button>
+      <button onClick={() => skipBy(30)} aria-label="Avançar 30 segundos" className="relative w-14 h-14 flex items-center justify-center text-label active:scale-90 transition-all">
+        <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.5-5.8" /><path d="M20 4v4h-4" /></svg>
+        <span className="absolute mt-[3px] text-[12px] font-bold" aria-hidden="true">30</span>
+      </button>
+      <button onClick={playNext} aria-label="Próximo episódio" disabled={currentIndex >= queue.length - 1} className="w-12 h-12 flex items-center justify-center text-label active:scale-90 transition-all disabled:opacity-30">
+        <SkipForward className="w-7 h-7 fill-current" />
+      </button>
+    </div>
+  ) : (
+    <div className="flex items-center justify-between px-2 my-1.5">
+      {isRadio ? <div className="w-11 h-11" aria-hidden="true" /> : (
+      <button
+        onClick={() => {
+          triggerHaptic('selection');
+          toggleShuffle();
+        }}
+        aria-label={isShuffle ? 'Desativar modo aleatório' : 'Ativar modo aleatório'}
+        className={`w-12 h-12 rounded-full flex items-center justify-center transition-all active:scale-90 ${
+          isShuffle ? 'text-accent' : 'text-label-secondary hover:text-label'
+        }`}
+      >
+        <Shuffle className="w-5 h-5" />
+      </button>
+      )}
+
+      {isRadio ? <div className="w-12 h-12" aria-hidden="true" /> : (
+      <button
+        onClick={() => {
+          triggerHaptic('selection');
+          playPrevious();
+        }}
+        aria-label="Faixa anterior"
+        className="w-12 h-12 rounded-full flex items-center justify-center text-label active:scale-90 transition-all"
+      >
+        <SkipBack className="w-8 h-8 fill-current" />
+      </button>
+      )}
+
+      <button
+        onClick={() => {
+          triggerHaptic('light');
+          togglePlayPause();
+        }}
+        aria-label={playbackLabel(playback, { pause: 'Pausar reprodução', play: 'Iniciar reprodução', loading: 'Carregando reprodução' })}
+        aria-busy={playback === 'loading'}
+        className="w-[64px] h-[64px] lg:w-[68px] lg:h-[68px] rounded-full flex items-center justify-center text-label active:scale-90 transition-all"
+      >
+        <PlaybackIcon state={playback} className="w-11 h-11" playOffset="ml-1" />
+      </button>
+
+      {isLive ? <div className="w-12 h-12" aria-hidden="true" /> : (
+      <button
+        onClick={() => {
+          triggerHaptic('selection');
+          playNext();
+        }}
+        aria-label="Próxima faixa"
+        className="w-12 h-12 rounded-full flex items-center justify-center text-label active:scale-90 transition-all"
+      >
+        <SkipForward className="w-8 h-8 fill-current" />
+      </button>
+      )}
+
+      {isRadio ? <div className="w-11 h-11" aria-hidden="true" /> : (
+      <button
+        onClick={() => {
+          triggerHaptic('selection');
+          toggleRepeat();
+        }}
+        aria-label={
+          repeatMode === 'one'
+            ? 'Repetindo a faixa atual'
+            : repeatMode === 'all'
+            ? 'Repetindo toda a lista'
+            : 'Repetição desativada'
+        }
+        className={`w-12 h-12 rounded-full flex items-center justify-center transition-all active:scale-90 ${
+          repeatMode !== 'off'
+            ? 'text-accent'
+            : 'text-label-secondary hover:text-label'
+        }`}
+      >
+        {repeatMode === 'one' ? (
+          <Repeat1 className="w-5 h-5" />
+        ) : (
+          <Repeat className="w-5 h-5" />
+        )}
+      </button>
+      )}
+    </div>
+  );
+
+  const isLyricsButtonActive = isLandscapePlayer ? landscapeRightView === 'lyrics' : activeView === 'lyrics';
+  const isQueueButtonActive = isLandscapePlayer ? landscapeRightView === 'queue' : activeView === 'queue';
+
+  const bottomModeRow = (
+    <div className={`flex h-11 items-center justify-between px-2 ${isLandscapePlayer ? 'mt-1' : 'mt-3'}`}>
+      {isPodcast ? (
+        <button onClick={cycleSpeed} aria-label={`Velocidade de reprodução, ${speedLabel(playbackSpeed)}`} className="flex h-9 min-w-14 items-center justify-center rounded-full bg-white/15 px-3 text-[14px] font-bold tabular-nums text-label active:scale-95">
+          {speedLabel(playbackSpeed)}
+        </button>
+      ) : hasLyrics ? (
+        <button
+          onClick={() => {
+            triggerHaptic('selection');
+            if (isLandscapePlayer) {
+              setView(landscapeRightView === 'lyrics' && !isLive ? 'queue' : 'lyrics');
+            } else {
+              setView(activeView === 'lyrics' ? 'cover' : 'lyrics');
+            }
+          }}
+          aria-label="Letra"
+          aria-pressed={isLyricsButtonActive}
+          className={`flex h-11 w-11 items-center justify-center rounded-full transition-colors active:scale-90 ${
+            isLyricsButtonActive ? 'bg-white/25 text-label' : 'text-label-secondary hover:text-label'
+          }`}
+        >
+          <MessageSquareQuote className="h-5 w-5" />
+        </button>
+      ) : (
+        <div className="h-11 w-11" aria-hidden="true" />
+      )}
+      {!isLive ? (
+        <button
+          onClick={() => {
+            triggerHaptic('selection');
+            if (isLandscapePlayer) {
+              setView(landscapeRightView === 'queue' && hasLyrics ? 'lyrics' : 'queue');
+            } else {
+              setView(activeView === 'queue' ? 'cover' : 'queue');
+            }
+          }}
+          aria-label="Fila de reprodução"
+          aria-pressed={isQueueButtonActive}
+          className={`flex h-11 w-11 items-center justify-center rounded-full transition-colors active:scale-90 ${
+            isQueueButtonActive ? 'bg-white/25 text-label' : 'text-label-secondary hover:text-label'
+          }`}
+        >
+          <ListMusic className="h-5 w-5" />
+        </button>
+      ) : (
+        <div className="h-11 w-11" aria-hidden="true" />
+      )}
+    </div>
+  );
+
   return (
     <div
+      data-expanded-player="true"
       className="fixed inset-0 z-50 flex flex-col theme-dark bg-canvas text-label overflow-hidden animate-in slide-in-from-bottom duration-300 select-none"
       style={{
         paddingTop: 'max(var(--safe-top), 12px)',
-        paddingBottom: 'max(var(--safe-bottom), 20px)',
+        paddingBottom: isLandscapePlayer ? 'max(var(--safe-bottom), 14px)' : 'max(var(--safe-bottom), 20px)',
         transform: pullDownY > 0 ? `translateY(${pullDownY}px)` : undefined,
         transition: pullDownY > 0 ? 'none' : 'transform 0.25s cubic-bezier(0.16, 1, 0.3, 1)'
       }}
@@ -328,14 +607,20 @@ export const ExpandedPlayer: React.FC<ExpandedPlayerProps> = ({
         }}
       />
 
-      {/* Main Container constrained to mobile/tablet ergonomics */}
-      <div className="relative z-10 flex flex-col flex-1 max-w-lg w-full mx-auto px-5 py-3 justify-between">
+      {/* Main Container: 1-column vertical on mobile/portrait, balanced 2-column split on landscape/TV */}
+      <div
+        className={`relative z-10 flex flex-col flex-1 min-h-0 w-full mx-auto ${
+          isLandscapePlayer
+            ? 'max-w-6xl px-6 lg:px-10 py-2 lg:py-4'
+            : 'max-w-lg px-5 py-3 justify-between'
+        }`}
+      >
         {/* 1. Top Bar */}
         <div
           onTouchStart={handleTopTouchStart}
           onTouchMove={handleTopTouchMove}
           onTouchEnd={handleTopTouchEnd}
-          className="flex items-center justify-between pt-1 cursor-grab"
+          className="flex items-center justify-between pt-1 shrink-0 cursor-grab"
         >
           <button
             onClick={() => {
@@ -352,7 +637,7 @@ export const ExpandedPlayer: React.FC<ExpandedPlayerProps> = ({
             <span className="text-[11px] font-semibold uppercase tracking-widest text-label-secondary">
               {isLive ? 'Rádio ao vivo' : radioStation ? 'Rádio' : 'Reproduzindo Agora'}
             </span>
-            <p className="text-[13px] font-medium text-label truncate max-w-[180px]">
+            <p className="text-[13px] font-medium text-label truncate max-w-[220px] lg:max-w-md">
               {isLive ? currentTrack.title : radioStation ? radioStation.name : currentTrack.album}
             </p>
           </div>
@@ -400,300 +685,85 @@ export const ExpandedPlayer: React.FC<ExpandedPlayerProps> = ({
           )}
         </div>
 
-        {/* 2. Cover with Swipe Gestures & Dynamic Ambient Aura */}
-        {activeView === 'cover' && (
-        <div
-          onTouchStart={handleCoverTouchStart}
-          onTouchMove={handleCoverTouchMove}
-          onTouchEnd={handleCoverTouchEnd}
-          className="flex-1 flex items-center justify-center my-3 max-h-[420px] touch-pan-y"
-        >
-          <div
-            className="relative w-full max-w-[320px] aspect-square mx-auto transition-transform"
-            style={{
-              transform: coverDragX !== 0 ? `translateX(${coverDragX}px) rotate(${coverDragX * 0.04}deg)` : undefined,
-              transition: coverDragX !== 0 ? 'none' : 'transform 0.3s cubic-bezier(0.16, 1, 0.3, 1)'
-            }}
-          >
-            {/* Atmospheric Ambient Glow behind the cover */}
-            <div
-              className={`absolute -inset-4 rounded-3xl blur-2xl transition-all duration-700 pointer-events-none ${
-                isPlaying ? 'opacity-50 scale-100 ambient-glow-pulse' : 'opacity-15 scale-90'
-              }`}
-              style={{
-                background: `radial-gradient(circle at center, ${coverColor ?? 'rgba(235, 72, 84, 0.45)'} 0%, transparent 75%)`
-              }}
-              aria-hidden="true"
-            />
-
-            {/* The cover shrinks when paused and grows back on play, as in Apple Music */}
-            <div
-              className={`relative w-full h-full rounded-card overflow-hidden shadow-2xl shadow-black/80 transition-transform duration-500 bg-elevated-2 flex items-center justify-center ring-[0.5px] ring-white/10 ${
-                isPlaying ? 'scale-100' : 'scale-[0.86]'
-              }`}
-            >
-              {/* Specular glass reflection at top edge */}
-              <div className="absolute inset-x-0 top-0 h-1/3 bg-gradient-to-b from-white/[0.14] to-transparent pointer-events-none z-10" />
-
-              <RemoteImage
-                src={currentTrack.coverUrl}
-                alt={`Capa do álbum ${currentTrack.album}`}
-                referrerPolicy="no-referrer"
-                className="w-full h-full object-cover"
-                onError={(e) => {
-                  (e.currentTarget as HTMLElement).style.display = 'none';
-                }}
-              />
+        {isLandscapePlayer ? (
+          /* 2-Column Widescreen / TV Layout: Cover + Metadata on the left; Lyrics/Queue + Controls on the right */
+          <div className="grid flex-1 min-h-0 grid-cols-2 gap-6 lg:gap-12 pt-2 items-center">
+            {/* Left Column: Cover + Track Details */}
+            <div className="flex flex-col items-center justify-center min-h-0 h-full">
+              {artworkElement}
+              {metadataRow}
             </div>
-          </div>
-        </div>
-        )}
 
-        {/* 2b. Lyrics or the queue: the cover shrinks to a header with the song and the save button */}
-        {activeView !== 'cover' && (
-          <>
-            <div className="flex items-center gap-3 my-3">
-              <RemoteImage
-                src={currentTrack.coverUrl}
-                alt={`Capa do álbum ${currentTrack.album}`}
-                referrerPolicy="no-referrer"
-                className="h-14 w-14 shrink-0 rounded-lg object-cover bg-elevated-2"
-                onError={(e) => {
-                  (e.currentTarget as HTMLElement).style.visibility = 'hidden';
-                }}
-              />
-              <div className="min-w-0 flex-1 text-left">
-                <h2 className="truncate text-[17px] font-semibold text-label">{currentTrack.title}</h2>
-                <button
-                  type="button"
-                  onClick={() => setIsActionSheetOpen(true)}
-                  className="truncate text-[15px] text-label-secondary hover:text-label text-left active:opacity-60 transition-opacity block max-w-full"
-                  aria-label={`Opções do artista ${currentTrack.artist}`}
-                >
-                  {currentTrack.artist}
-                </button>
+            {/* Right Column: Synchronized Lyrics / Queue + Always-Visible Playback Controls */}
+            <div className="flex flex-col justify-between min-h-0 h-full max-h-[680px]">
+              <div className="relative flex-1 min-h-0 overflow-hidden mb-2">
+                {landscapeRightView === 'lyrics' ? (
+                  <SyncedLyrics lines={syncedLyrics} synced={lyricsSynced} onSeek={seekTo} />
+                ) : landscapeRightView === 'queue' ? (
+                  <QueueList />
+                ) : (
+                  <div className="flex h-full items-center justify-center text-center text-[15px] text-label-secondary px-4">
+                    <p>Transmissão ao vivo em andamento.</p>
+                  </div>
+                )}
               </div>
-              {saveButton}
+
+              <div className="shrink-0">
+                <PlaybackNotice className="mb-1.5" />
+                {progressBlock}
+                {transportControls}
+                {bottomModeRow}
+              </div>
             </div>
-            <div className="relative min-h-0 flex-1">
-              {activeView === 'lyrics' ? (
-                <SyncedLyrics lines={syncedLyrics} synced={lyricsSynced} onSeek={seekTo} />
-              ) : (
-                <QueueList />
-              )}
-            </div>
-          </>
-        )}
-
-        <PlaybackNotice className="mb-2" />
-
-        {/* 3. Metadata row with the save button */}
-        {activeView === 'cover' && (
-        <div className="flex items-center justify-between my-2">
-          <div className="min-w-0 pr-3 text-left">
-            <h2 className="text-[22px] font-bold text-label truncate tracking-tight">
-              {currentTrack.title}
-            </h2>
-            <button
-              type="button"
-              onClick={() => setIsActionSheetOpen(true)}
-              className="text-[20px] text-label-secondary hover:text-label truncate text-left active:opacity-60 transition-opacity block max-w-full"
-              aria-label={`Opções do artista ${currentTrack.artist}`}
-            >
-              {currentTrack.artist}
-            </button>
-          </div>
-
-          {saveButton}
-        </div>
-        )}
-
-        {/* 4. Timeline Progress Slider (a radio shows what it is instead) */}
-        {isRadio ? (
-          <div className="my-2 flex items-center justify-center h-[42px]" role="status">
-            {isLive ? (
-              <span className="flex items-center gap-2 rounded-full material-ultrathin px-3 py-1 text-[11px] font-bold tracking-widest text-label">
-                <span className={`w-2 h-2 rounded-full bg-accent ${isPlaying ? 'animate-pulse' : 'opacity-50'}`} aria-hidden="true" />
-                AO VIVO
-              </span>
-            ) : (
-              <span className="flex items-center gap-2 rounded-full material-ultrathin px-3 py-1 text-[13px] font-semibold text-label">
-                <Radio className="w-3.5 h-3.5" aria-hidden="true" />
-                Rádio {radioStation?.name}
-              </span>
-            )}
           </div>
         ) : (
-        <div className="space-y-1.5 my-2">
-          <PlaybackProgress
-            isScrubbing={isScrubbing}
-            scrubTime={scrubTime}
-            onScrubStart={() => setIsScrubbing(true)}
-            onScrubChange={setScrubTime}
-            onScrubCommit={handleSliderCommit}
-          />
-        </div>
-        )}
+          /* Portrait Mobile Layout (Preserved intact) */
+          <>
+            {activeView === 'cover' && artworkElement}
 
-        {/* 5. Controls of a podcast episode: the episode before, 15 s back, play, 30 s ahead, the next episode */}
-        {isPodcast && (
-          <div className="flex items-center justify-between px-1 my-2">
-            <button onClick={playPrevious} aria-label="Episódio anterior" className="w-11 h-11 flex items-center justify-center text-label active:scale-90 transition-all">
-              <SkipBack className="w-7 h-7 fill-current" />
-            </button>
-            <button onClick={() => skipBy(-15)} aria-label="Voltar 15 segundos" className="relative w-14 h-14 flex items-center justify-center text-label active:scale-90 transition-all">
-              <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.5-5.8" /><path d="M4 4v4h4" /></svg>
-              <span className="absolute mt-[3px] text-[12px] font-bold" aria-hidden="true">15</span>
-            </button>
-            <button
-              onClick={togglePlayPause}
-              aria-label={playbackLabel(playback, { pause: 'Pausar reprodução', play: 'Iniciar reprodução', loading: 'Carregando reprodução' })}
-              aria-busy={playback === 'loading'}
-              className="w-[68px] h-[68px] rounded-full flex items-center justify-center text-label active:scale-90 transition-all"
-            >
-              <PlaybackIcon state={playback} className="w-11 h-11" playOffset="ml-1" />
-            </button>
-            <button onClick={() => skipBy(30)} aria-label="Avançar 30 segundos" className="relative w-14 h-14 flex items-center justify-center text-label active:scale-90 transition-all">
-              <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.5-5.8" /><path d="M20 4v4h-4" /></svg>
-              <span className="absolute mt-[3px] text-[12px] font-bold" aria-hidden="true">30</span>
-            </button>
-            <button onClick={playNext} aria-label="Próximo episódio" disabled={currentIndex >= queue.length - 1} className="w-11 h-11 flex items-center justify-center text-label active:scale-90 transition-all disabled:opacity-30">
-              <SkipForward className="w-7 h-7 fill-current" />
-            </button>
-          </div>
-        )}
-
-        {/* 5. Centralized Geometric Media Controls */}
-        {!isPodcast && (
-        <div className="flex items-center justify-between px-2 my-2">
-          {/* Shuffle Button */}
-          {isRadio ? <div className="w-11 h-11" aria-hidden="true" /> : (
-          <button
-            onClick={() => {
-              triggerHaptic('selection');
-              toggleShuffle();
-            }}
-            aria-label={isShuffle ? 'Desativar modo aleatório' : 'Ativar modo aleatório'}
-            className={`w-11 h-11 rounded-full flex items-center justify-center transition-all active:scale-90 ${
-              isShuffle ? 'text-accent' : 'text-label-secondary hover:text-label'
-            }`}
-          >
-            <Shuffle className="w-5 h-5" />
-          </button>
-          )}
-
-          {/* Previous Track Button */}
-          {isRadio ? <div className="w-12 h-12" aria-hidden="true" /> : (
-          <button
-            onClick={() => {
-              triggerHaptic('selection');
-              playPrevious();
-            }}
-            aria-label="Faixa anterior"
-            className="w-12 h-12 rounded-full flex items-center justify-center text-label active:scale-90 transition-all"
-          >
-            <SkipBack className="w-8 h-8 fill-current" />
-          </button>
-          )}
-
-          {/* Prominent Play/Pause Button (68px Circular) */}
-          <button
-            onClick={() => {
-              triggerHaptic('light');
-              togglePlayPause();
-            }}
-            aria-label={playbackLabel(playback, { pause: 'Pausar reprodução', play: 'Iniciar reprodução', loading: 'Carregando reprodução' })}
-            aria-busy={playback === 'loading'}
-            className="w-[68px] h-[68px] rounded-full flex items-center justify-center text-label active:scale-90 transition-all"
-          >
-            <PlaybackIcon state={playback} className="w-11 h-11" playOffset="ml-1" />
-          </button>
-
-          {/* Next Track Button (a live broadcast has no next) */}
-          {isLive ? <div className="w-12 h-12" aria-hidden="true" /> : (
-          <button
-            onClick={() => {
-              triggerHaptic('selection');
-              playNext();
-            }}
-            aria-label="Próxima faixa"
-            className="w-12 h-12 rounded-full flex items-center justify-center text-label active:scale-90 transition-all"
-          >
-            <SkipForward className="w-8 h-8 fill-current" />
-          </button>
-          )}
-
-          {/* Repeat Button */}
-          {isRadio ? <div className="w-11 h-11" aria-hidden="true" /> : (
-          <button
-            onClick={() => {
-              triggerHaptic('selection');
-              toggleRepeat();
-            }}
-            aria-label={
-              repeatMode === 'one'
-                ? 'Repetindo a faixa atual'
-                : repeatMode === 'all'
-                ? 'Repetindo toda a lista'
-                : 'Repetição desativada'
-            }
-            className={`w-11 h-11 rounded-full flex items-center justify-center transition-all active:scale-90 ${
-              repeatMode !== 'off'
-                ? 'text-accent'
-                : 'text-label-secondary hover:text-label'
-            }`}
-          >
-            {repeatMode === 'one' ? (
-              <Repeat1 className="w-5 h-5" />
-            ) : (
-              <Repeat className="w-5 h-5" />
+            {activeView !== 'cover' && (
+              <>
+                <div className="flex items-center gap-3 my-3">
+                  <RemoteImage
+                    src={currentTrack.coverUrl}
+                    alt={`Capa do álbum ${currentTrack.album}`}
+                    referrerPolicy="no-referrer"
+                    className="h-14 w-14 shrink-0 rounded-lg object-cover bg-elevated-2"
+                    onError={(e) => {
+                      (e.currentTarget as HTMLElement).style.visibility = 'hidden';
+                    }}
+                  />
+                  <div className="min-w-0 flex-1 text-left">
+                    <h2 className="truncate text-[17px] font-semibold text-label">{currentTrack.title}</h2>
+                    <button
+                      type="button"
+                      onClick={() => setIsActionSheetOpen(true)}
+                      className="truncate text-[15px] text-label-secondary hover:text-label text-left active:opacity-60 transition-opacity block max-w-full"
+                      aria-label={`Opções do artista ${currentTrack.artist}`}
+                    >
+                      {currentTrack.artist}
+                    </button>
+                  </div>
+                  {saveButton}
+                </div>
+                <div className="relative min-h-0 flex-1">
+                  {activeView === 'lyrics' ? (
+                    <SyncedLyrics lines={syncedLyrics} synced={lyricsSynced} onSeek={seekTo} />
+                  ) : (
+                    <QueueList />
+                  )}
+                </div>
+              </>
             )}
-          </button>
-          )}
-        </div>
-        )}
 
-        {/* 6. Bottom buttons, as in Apple Music: lyrics on the left (only when there are some), the queue on the right */}
-        <div className="mt-3 flex h-11 items-center justify-between px-2">
-          {isPodcast ? (
-            <button onClick={cycleSpeed} aria-label={`Velocidade de reprodução, ${speedLabel(playbackSpeed)}`} className="flex h-9 min-w-14 items-center justify-center rounded-full bg-white/15 px-3 text-[14px] font-bold tabular-nums text-label active:scale-95">
-              {speedLabel(playbackSpeed)}
-            </button>
-          ) : hasLyrics ? (
-            <button
-              onClick={() => {
-                triggerHaptic('selection');
-                setView(activeView === 'lyrics' ? 'cover' : 'lyrics');
-              }}
-              aria-label="Letra"
-              aria-pressed={activeView === 'lyrics'}
-              className={`flex h-11 w-11 items-center justify-center rounded-full transition-colors active:scale-90 ${
-                activeView === 'lyrics' ? 'bg-white/25 text-label' : 'text-label-secondary'
-              }`}
-            >
-              <MessageSquareQuote className="h-5 w-5" />
-            </button>
-          ) : (
-            <div className="h-11 w-11" aria-hidden="true" />
-          )}
-          {!isLive ? (
-            <button
-              onClick={() => {
-                triggerHaptic('selection');
-                setView(activeView === 'queue' ? 'cover' : 'queue');
-              }}
-              aria-label="Fila de reprodução"
-              aria-pressed={activeView === 'queue'}
-              className={`flex h-11 w-11 items-center justify-center rounded-full transition-colors active:scale-90 ${
-                activeView === 'queue' ? 'bg-white/25 text-label' : 'text-label-secondary'
-              }`}
-            >
-              <ListMusic className="h-5 w-5" />
-            </button>
-          ) : (
-            <div className="h-11 w-11" aria-hidden="true" />
-          )}
-        </div>
+            <PlaybackNotice className="mb-2" />
+
+            {activeView === 'cover' && metadataRow}
+            {progressBlock}
+            {transportControls}
+            {bottomModeRow}
+          </>
+        )}
       </div>
 
       {currentTrack && (

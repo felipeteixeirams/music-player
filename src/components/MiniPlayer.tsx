@@ -107,7 +107,7 @@ export const MiniPlayer: React.FC = () => {
             {/* Left Slot: Rotating Album Artwork with Ambient Halo */}
             <div className="relative shrink-0">
               <div
-                className="absolute -inset-1 rounded-full bg-accent/25 blur-[5px] pointer-events-none"
+                className="tv-ambient-glow absolute -inset-1 rounded-full bg-accent/25 blur-[5px] pointer-events-none"
                 aria-hidden="true"
               />
               <div

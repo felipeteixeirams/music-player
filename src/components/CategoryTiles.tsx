@@ -38,7 +38,7 @@ interface CategoryTilesProps {
 export const CategoryTiles: React.FC<CategoryTilesProps> = ({ pages, onSelectCategory, onSelectRadio, onSelectPodcasts }) => (
   <section className="px-4 py-2" aria-label="Explorar">
     <h2 className="text-[22px] font-bold text-label tracking-tight mb-3">Explorar tudo</h2>
-    <div className="grid grid-cols-2 gap-3">
+    <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 lg:gap-4">
       <button
         onClick={onSelectPodcasts}
         className="relative overflow-hidden rounded-card aspect-[16/9] text-left bg-gradient-to-br from-[#b3182c] to-[#5a0f1c] active:scale-[0.97] transition-transform"

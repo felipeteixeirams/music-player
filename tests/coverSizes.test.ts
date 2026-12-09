@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 // INV-MEDIA-03: the small cover images ask for the size they show, so a 36 px thumbnail does not load the 500 px cover
-const SMALL = ['MiniPlayer', 'TrackCarousel', 'AddToPlaylistSheet', 'ArtistAlbumActionSheet', 'SmartPlaylistSheet'];
+const SMALL = ['MiniPlayer', 'TrackCarousel', 'AddToPlaylistSheet', 'ArtistAlbumActionSheet', 'SmartPlaylistSheet', 'SpotifyImportSheet', 'PlaylistSuggestions'];
 
 test('INV-MEDIA-03: as capas pequenas passam sizes ao RemoteImage, para o navegador escolher a versão do tamanho certo', () => {
   for (const name of SMALL) {

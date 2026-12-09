@@ -298,6 +298,64 @@ input[type='range']::-moz-range-thumb {
   }
 }
 
+/* Crisp spatial focus ring for Smart TV remote controls and keyboard navigation */
+button:focus-visible,
+[role="button"]:focus-visible,
+a:focus-visible,
+select:focus-visible {
+  outline: 2.5px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+/*
+ * Smart TV / Low-Power Performance Profile (`html.tv-perf` set by `src/utils/tvMode.ts`):
+ * Replaces multi-pass CSS backdrop blurs and continuous decorative animations with crisp opaque elevated surfaces
+ * so low-power Smart TV browsers stay responsive and smooth.
+ */
+html.tv-perf .material-ultrathin,
+html.tv-perf .material-thin,
+html.tv-perf .material-regular {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background-color: var(--color-elevated);
+}
+
+html.tv-perf .material-thick {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background-color: var(--color-elevated-2);
+}
+
+html.tv-perf [class*="backdrop-blur"] {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+html.tv-perf .ai-aurora,
+html.tv-perf .ai-spark,
+html.tv-perf .eq-bar-1,
+html.tv-perf .eq-bar-2,
+html.tv-perf .eq-bar-3,
+html.tv-perf .eq-bar-4,
+html.tv-perf .ambient-glow-pulse,
+html.tv-perf .page-enter {
+  animation: none;
+}
+
+html.tv-perf .tv-ambient-glow {
+  display: none;
+}
+
+html.tv-perf .shadow-2xl,
+html.tv-perf .shadow-xl {
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.35);
+}
+
+html.tv-perf *:focus-visible {
+  outline: 3px solid var(--color-accent);
+  outline-offset: 3px;
+}
+
 /*
  * Classic themes (Ajustes > Tema): each one is a palette of its own, set by `applyAppearance` as `data-theme` on <html>.
  * They declare the same tokens as the standard scheme. Colors and backgrounds only, no skeuomorphic detail.

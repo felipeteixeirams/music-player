@@ -3,11 +3,12 @@ import test from 'node:test';
 import type { Track } from '../src/types/music';
 import {
   addTrackToPlaylist, cleanName, createPlaylist, deletePlaylist, loadPlaylists, MAX_NAME_LENGTH, MAX_PLAYLISTS,
-  MAX_TRACKS_PER_PLAYLIST, PLAYLISTS_KEY, playlistHasTrack, removeTrackFromPlaylist, renamePlaylist, savePlaylists
+  MAX_TRACKS_PER_PLAYLIST, movePlaylistTrack, PLAYLISTS_KEY, playlistHasTrack, removeTrackFromPlaylist, renamePlaylist, savePlaylists,
+  sortPlaylistTracks
 } from '../src/utils/playlists';
 
-const track = (n: number): Track => ({
-  id: `deezer-${n}`, title: `Faixa ${n}`, artist: 'Artista', album: 'Álbum', duration: 100, coverUrl: '', style: 's', categoryId: 'web', sources: { localUrl: '' }
+const track = (n: number, title = `Faixa ${n}`, artist = 'Artista'): Track => ({
+  id: `deezer-${n}`, title, artist, album: 'Álbum', duration: 100, coverUrl: '', style: 's', categoryId: 'web', sources: { localUrl: '' }
 });
 
 const memory = (initial?: string) => {
@@ -48,6 +49,28 @@ test('addTrackToPlaylist não repete faixa nem passa do limite; removeTrackFromP
 
   const big = [{ id: 'a', name: 'A', createdAt: 0, tracks: Array.from({ length: MAX_TRACKS_PER_PLAYLIST }, (_, i) => track(i + 10)) }];
   assert.equal(addTrackToPlaylist(big, 'a', track(1))[0].tracks.length, MAX_TRACKS_PER_PLAYLIST);
+});
+
+test('movePlaylistTrack move faixas na posição correta e ignora índices fora do limite', () => {
+  let lists = createPlaylist([], 'A', 'a', 0)!;
+  lists = addTrackToPlaylist(lists, 'a', track(1));
+  lists = addTrackToPlaylist(lists, 'a', track(2));
+  lists = addTrackToPlaylist(lists, 'a', track(3));
+
+  assert.deepEqual(movePlaylistTrack(lists, 'a', 0, 2)[0].tracks.map((t) => t.id), ['deezer-2', 'deezer-3', 'deezer-1']);
+  assert.deepEqual(movePlaylistTrack(lists, 'a', 2, 0)[0].tracks.map((t) => t.id), ['deezer-3', 'deezer-1', 'deezer-2']);
+  assert.deepEqual(movePlaylistTrack(lists, 'a', -1, 1)[0].tracks.map((t) => t.id), ['deezer-1', 'deezer-2', 'deezer-3']);
+  assert.deepEqual(movePlaylistTrack(lists, 'a', 0, 5)[0].tracks.map((t) => t.id), ['deezer-1', 'deezer-2', 'deezer-3']);
+});
+
+test('sortPlaylistTracks ordena por título e por artista em português', () => {
+  let lists = createPlaylist([], 'A', 'a', 0)!;
+  lists = addTrackToPlaylist(lists, 'a', track(1, 'Zebra', 'Caetano'));
+  lists = addTrackToPlaylist(lists, 'a', track(2, 'Água', 'Zeca'));
+  lists = addTrackToPlaylist(lists, 'a', track(3, 'Brisa', 'Anitta'));
+
+  assert.deepEqual(sortPlaylistTracks(lists, 'a', 'title')[0].tracks.map((t) => t.title), ['Água', 'Brisa', 'Zebra']);
+  assert.deepEqual(sortPlaylistTracks(lists, 'a', 'artist')[0].tracks.map((t) => t.artist), ['Anitta', 'Caetano', 'Zeca']);
 });
 
 test('save e load de ida e volta; load descarta o que está malformado', () => {

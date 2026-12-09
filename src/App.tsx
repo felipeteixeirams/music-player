@@ -10,6 +10,7 @@ import { PlaylistsProvider, usePlaylists } from './context/PlaylistsContext';
 import { NotificationsProvider, useNotifications } from './context/NotificationsContext';
 import { AddToPlaylistSheet } from './components/AddToPlaylistSheet';
 import { SmartPlaylistSheet } from './components/SmartPlaylistSheet';
+import { SpotifyImportSheet } from './components/SpotifyImportSheet';
 import { TopBar } from './components/TopBar';
 import { CategoryTiles } from './components/CategoryTiles';
 import { SettingsMenu } from './components/SettingsMenu';
@@ -21,6 +22,7 @@ import { HeadlessPlayerFallback } from './components/HeadlessPlayerFallback';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { CacheSettingsModal } from './components/CacheSettingsModal';
 import { BottomNavBar, type AppTab } from './components/BottomNavBar';
+import { SideNavBar } from './components/SideNavBar';
 import { RadioView } from './components/RadioView';
 import { PlaybackNotice } from './components/PlaybackNotice';
 import { LibraryScreen } from './components/LibraryScreen';
@@ -54,6 +56,8 @@ import { fetchPodcastSearch } from './utils/podcastClient';
 import type { PodcastShowSummary } from './types/music';
 import { HistoricCdsRow } from './components/HistoricCdsRow';
 import { useHistoricMatches } from './hooks/useHistoricMatches';
+import { useTvMode } from './hooks/useTvMode';
+import { installRemoteNavigation } from './utils/tvRemote';
 
 /** How many tracks of each collection go into the mixed list on the home screen. */
 const MIX_TRACKS_PER_CATEGORY = 2;
@@ -69,8 +73,19 @@ const searchSource = (query: string, nextIndex: number): QueueSource => ({
 });
 
 const MusicAppContent: React.FC = () => {
-  const { playTrack, likedTracks, hydrateLikedTracks, currentTrack } = useAudio();
+  const {
+    playTrack,
+    likedTracks,
+    hydrateLikedTracks,
+    currentTrack,
+    isExpanded,
+    toggleExpanded,
+    togglePlayPause,
+    playNext,
+    playPrevious
+  } = useAudio();
   const { compact, expand } = useScrollChrome();
+  const { isWidescreen } = useTvMode();
   const { playlists } = usePlaylists();
   const { unread: unreadNotices } = useNotifications();
   const { recent: recentTracks, entries: historyEntries, clear: clearHistory } = usePlayHistory();
@@ -217,6 +232,23 @@ const MusicAppContent: React.FC = () => {
     });
   };
 
+  const removeRecentSearch = (term: string) => {
+    setRecentSearches((prev) => {
+      const updated = prev.filter((t) => t !== term);
+      try {
+        localStorage.setItem('aurastream_recent_searches', JSON.stringify(updated));
+      } catch {}
+      return updated;
+    });
+  };
+
+  const clearRecentSearches = () => {
+    setRecentSearches([]);
+    try {
+      localStorage.removeItem('aurastream_recent_searches');
+    } catch {}
+  };
+
   useEffect(() => {
     setSearchArtists([]);
     setSearchPodcasts([]);
@@ -227,9 +259,13 @@ const MusicAppContent: React.FC = () => {
     return () => controller.abort();
   }, [submittedSearch]);
 
-  const performOnlineSearch = useCallback(() => {
-    const query = searchQuery.trim();
+  const performOnlineSearch = useCallback((overrideQuery?: string) => {
+    const query = (typeof overrideQuery === 'string' ? overrideQuery : searchQuery).trim();
     if (!query) return;
+    if (typeof overrideQuery === 'string') {
+      setSearchQuery(query);
+      setSearchScope('online');
+    }
     saveRecentSearch(query);
     setSubmittedSearch((prev) => ({ query, id: (prev?.id ?? 0) + 1 }));
   }, [searchQuery]);
@@ -350,17 +386,85 @@ const MusicAppContent: React.FC = () => {
     ? libraryTitle(libraryView, playlists)
     : { home: 'Início', radio: 'Rádio', library: 'Biblioteca', search: 'Buscar' }[activeTab];
 
+  const remoteBackRef = useRef<() => boolean>(() => false);
+  remoteBackRef.current = () => {
+    if (isSettingsOpen) {
+      setIsSettingsOpen(false);
+      return true;
+    }
+    if (isCacheSettingsOpen) {
+      setIsCacheSettingsOpen(false);
+      return true;
+    }
+    if (isExpanded) {
+      toggleExpanded(false);
+      return true;
+    }
+    if (activeMix) {
+      setSelectedMixId(null);
+      return true;
+    }
+    if (podcastView) {
+      setPodcastView(podcastView.kind === 'show' && podcastView.from === 'home' ? { kind: 'home' } : null);
+      return true;
+    }
+    if (selectedAlbum) {
+      setSelectedAlbum(null);
+      return true;
+    }
+    if (selectedArtist) {
+      setArtistStack((stack) => stack.slice(0, -1));
+      return true;
+    }
+    if (activeCategory) {
+      setSelectedCategoryId(null);
+      return true;
+    }
+    if (isLibraryTab && libraryView) {
+      setLibraryView(libraryParent(libraryView));
+      return true;
+    }
+    return false;
+  };
+
+  const mediaControlRef = useRef({ togglePlayPause, playNext, playPrevious });
+  mediaControlRef.current = { togglePlayPause, playNext, playPrevious };
+
+  useEffect(() => {
+    return installRemoteNavigation({
+      onBack: () => remoteBackRef.current(),
+      onTogglePlayPause: () => mediaControlRef.current.togglePlayPause(),
+      onNext: () => mediaControlRef.current.playNext(),
+      onPrevious: () => mediaControlRef.current.playPrevious()
+    });
+  }, []);
+
   return (
-    <div className="min-h-screen bg-canvas text-label flex flex-col font-sans selection:bg-accent selection:text-white">
+    <div className={`min-h-screen bg-canvas text-label flex ${isWidescreen ? 'flex-row' : 'flex-col'} font-sans selection:bg-accent selection:text-white`}>
       {/* Offline Status Banner */}
       <OfflineIndicator />
       <UpdateBanner />
 
-      {/* Main Mobile/Tablet Wrapper */}
-      <div className="w-full max-w-xl md:max-w-2xl mx-auto flex flex-col flex-1 pb-[calc(10rem+var(--safe-bottom))]">
+      {isWidescreen && (
+        <SideNavBar
+          activeTab={activeTab}
+          onSelectTab={handleSelectTab}
+          onOpenSettings={() => setIsSettingsOpen(true)}
+        />
+      )}
+
+      {/* Main Content Wrapper */}
+      <div
+        className={`w-full mx-auto flex flex-col flex-1 min-w-0 ${
+          isWidescreen
+            ? 'max-w-6xl px-2 lg:px-6 pb-28'
+            : 'max-w-xl md:max-w-2xl pb-[calc(10rem+var(--safe-bottom))]'
+        }`}
+      >
         {/* Large title of the screen, with search on the Search tab */}
         <TopBar
           title={screenTitle}
+          hideSettingsButton={isWidescreen}
           onBack={
             activeMix
               ? () => setSelectedMixId(null)
@@ -406,11 +510,9 @@ const MusicAppContent: React.FC = () => {
           isSearchingOnline={onlineSearch.isLoading}
           onOpenSettings={() => setIsSettingsOpen(true)}
           recentSearches={recentSearches}
-          onSelectRecentSearch={(term) => {
-            setSearchQuery(term);
-            saveRecentSearch(term);
-            setSubmittedSearch({ query: term, id: Date.now() });
-          }}
+          onSelectRecentSearch={performOnlineSearch}
+          onClearRecentSearches={clearRecentSearches}
+          onRemoveRecentSearch={removeRecentSearch}
         />
 
         <SettingsMenu
@@ -766,16 +868,33 @@ const MusicAppContent: React.FC = () => {
           setLibraryView({ kind: 'playlist', id });
         }}
       />
-
-      {/* Floating capsule navigation with the mini player pill above it */}
-      <BottomNavBar
-        activeTab={activeTab}
-        onSelectTab={handleSelectTab}
-        compact={compact}
-        onExpand={expand}
-        miniPlayer={currentTrack ? <MiniPlayer /> : null}
-        notice={currentTrack ? <PlaybackNotice /> : null}
+      <SpotifyImportSheet
+        onOpenPlaylist={(id) => {
+          setActiveTab('library');
+          setLibraryView({ kind: 'playlist', id });
+        }}
       />
+
+      {/* Navigation: Sidebar + docked mini player on widescreen/TV, floating capsule on mobile/portrait */}
+      {isWidescreen ? (
+        currentTrack && (
+          <div className="fixed bottom-4 left-60 xl:left-68 right-0 z-40 px-6 pointer-events-none">
+            <div className="mx-auto max-w-3xl flex flex-col gap-2 pointer-events-auto">
+              <PlaybackNotice />
+              <MiniPlayer />
+            </div>
+          </div>
+        )
+      ) : (
+        <BottomNavBar
+          activeTab={activeTab}
+          onSelectTab={handleSelectTab}
+          compact={compact}
+          onExpand={expand}
+          miniPlayer={currentTrack ? <MiniPlayer /> : null}
+          notice={currentTrack ? <PlaybackNotice /> : null}
+        />
+      )}
 
       {/* Headless Player Redundant Fallback Engine */}
       <HeadlessPlayerFallback />

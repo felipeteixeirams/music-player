@@ -10,6 +10,8 @@ import { authorizeReport, authorizeRequest, POLICIES, type GuardPolicy } from '.
 import { adminEndpoint } from './api/_adminEndpoint';
 import { reportEndpoint } from './api/_reportEndpoint';
 import { smartPlaylistEndpoint } from './api/_smartPlaylist';
+import { playlistSuggestionsEndpoint } from './api/_playlistSuggestions';
+import { spotifyImportEndpoint } from './api/_spotifyImport';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -90,9 +92,21 @@ app.get('/api/search', async (req, res) => {
 });
 
 // Endpoint: POST /api/smart-playlist
-// Generates an AI-curated playlist from natural language, validated against catalog
+// Generates an AI-curated playlist from natural language, or contextual suggestions for a library playlist
 app.post('/api/smart-playlist', async (req, res) => {
+  const reqBody = req.body as Record<string, unknown> | undefined;
+  if (reqBody?.mode === 'suggestions') {
+    const { status, body } = await playlistSuggestionsEndpoint(req.body);
+    return res.status(status).json(body);
+  }
   const { status, body } = await smartPlaylistEndpoint(req.body);
+  return res.status(status).json(body);
+});
+
+// Endpoint: POST /api/spotify-import
+// Imports a public Spotify playlist by link and matches tracks against catalog
+app.post('/api/spotify-import', async (req, res) => {
+  const { status, body } = await spotifyImportEndpoint(req.body);
   return res.status(status).json(body);
 });
 

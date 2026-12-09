@@ -9,10 +9,12 @@ import {
   deletePlaylist,
   loadPlaylists,
   MAX_PLAYLISTS,
+  movePlaylistTrack,
   playlistHasTrack,
   removeTrackFromPlaylist,
   renamePlaylist,
   savePlaylists,
+  sortPlaylistTracks,
   type Playlist
 } from '../utils/playlists';
 
@@ -26,7 +28,11 @@ interface PlaylistsContextType {
   remove: (id: string) => void;
   /** Adds the track to the playlist, or takes it out when it is already there. */
   toggleTrack: (id: string, track: Track) => void;
+  /** Appends the track to the end of the playlist (no-op if already present). */
+  addTrack: (id: string, track: Track) => void;
   removeTrack: (id: string, trackId: string) => void;
+  moveTrack: (id: string, fromIndex: number, toIndex: number) => void;
+  sortTracks: (id: string, sortBy: 'title' | 'artist') => void;
   /** Opens the "Adicionar à playlist" sheet for a track. */
   openAddToPlaylist: (track: Track) => void;
   /** The track the sheet is open for; null when it is closed. */
@@ -36,6 +42,10 @@ interface PlaylistsContextType {
   openSmartPlaylist: () => void;
   smartOpen: boolean;
   closeSmartPlaylist: () => void;
+  /** Opens "Importar do Spotify", from the library playlists screen. */
+  openSpotifyImport: () => void;
+  spotifyImportOpen: boolean;
+  closeSpotifyImport: () => void;
 }
 
 const PlaylistsContext = createContext<PlaylistsContextType | null>(null);
@@ -50,6 +60,9 @@ export const PlaylistsProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [smartOpen, setSmartOpen] = useState(false);
   const openSmartPlaylist = useCallback(() => setSmartOpen(true), []);
   const closeSmartPlaylist = useCallback(() => setSmartOpen(false), []);
+  const [spotifyImportOpen, setSpotifyImportOpen] = useState(false);
+  const openSpotifyImport = useCallback(() => setSpotifyImportOpen(true), []);
+  const closeSpotifyImport = useCallback(() => setSpotifyImportOpen(false), []);
 
   useEffect(() => {
     savePlaylists(storage, playlists);
@@ -89,7 +102,10 @@ export const PlaylistsProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const rename = useCallback((id: string, name: string) => setPlaylists((c) => renamePlaylist(c, id, name)), []);
   const remove = useCallback((id: string) => setPlaylists((c) => deletePlaylist(c, id)), []);
+  const addTrack = useCallback((id: string, track: Track) => setPlaylists((c) => addTrackToPlaylist(c, id, track)), []);
   const removeTrack = useCallback((id: string, trackId: string) => setPlaylists((c) => removeTrackFromPlaylist(c, id, trackId)), []);
+  const moveTrack = useCallback((id: string, fromIndex: number, toIndex: number) => setPlaylists((c) => movePlaylistTrack(c, id, fromIndex, toIndex)), []);
+  const sortTracks = useCallback((id: string, sortBy: 'title' | 'artist') => setPlaylists((c) => sortPlaylistTracks(c, id, sortBy)), []);
   const toggleTrack = useCallback(
     (id: string, track: Track) =>
       setPlaylists((c) =>
@@ -101,8 +117,48 @@ export const PlaylistsProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const closeAddToPlaylist = useCallback(() => setSheetTrack(null), []);
 
   const value = useMemo(
-    () => ({ playlists, createNew, createWithTracks, rename, remove, toggleTrack, removeTrack, openAddToPlaylist, sheetTrack, closeAddToPlaylist, openSmartPlaylist, smartOpen, closeSmartPlaylist }),
-    [playlists, createNew, createWithTracks, rename, remove, toggleTrack, removeTrack, openAddToPlaylist, sheetTrack, closeAddToPlaylist, openSmartPlaylist, smartOpen, closeSmartPlaylist]
+    () => ({
+      playlists,
+      createNew,
+      createWithTracks,
+      rename,
+      remove,
+      toggleTrack,
+      addTrack,
+      removeTrack,
+      moveTrack,
+      sortTracks,
+      openAddToPlaylist,
+      sheetTrack,
+      closeAddToPlaylist,
+      openSmartPlaylist,
+      smartOpen,
+      closeSmartPlaylist,
+      openSpotifyImport,
+      spotifyImportOpen,
+      closeSpotifyImport
+    }),
+    [
+      playlists,
+      createNew,
+      createWithTracks,
+      rename,
+      remove,
+      toggleTrack,
+      addTrack,
+      removeTrack,
+      moveTrack,
+      sortTracks,
+      openAddToPlaylist,
+      sheetTrack,
+      closeAddToPlaylist,
+      openSmartPlaylist,
+      smartOpen,
+      closeSmartPlaylist,
+      openSpotifyImport,
+      spotifyImportOpen,
+      closeSpotifyImport
+    ]
   );
 
   return <PlaylistsContext.Provider value={value}>{children}</PlaylistsContext.Provider>;

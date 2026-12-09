@@ -150,7 +150,7 @@ export const RadioView: React.FC = () => {
         {searchResults.length > 0 && (
           <div role="region" aria-label="Resultados da busca global" className="space-y-2 pt-1 pb-3 border-b border-white/10">
             <h3 className="text-[13px] font-semibold uppercase tracking-wider text-accent mb-1.5">Resultados da busca global</h3>
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 lg:gap-4">
               {searchResults.map((station) => {
                 const isCurrent = isLive && currentTrack?.id === `live-${station.id}`;
                 return (
@@ -211,7 +211,7 @@ export const RadioView: React.FC = () => {
           return (
             <div key={group.id} role="group" aria-label={`Ao vivo: ${group.name}`}>
               <h3 className="text-[13px] font-semibold uppercase tracking-wider text-label-secondary mb-1.5">{group.name}</h3>
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 lg:gap-4">
                 {filteredStations.map((station: LiveStation) => {
                   const isCurrent = isLive && currentTrack?.id === `live-${station.id}`;
                   return (
@@ -271,7 +271,7 @@ export const RadioView: React.FC = () => {
             <p className="text-xs text-label-secondary">Nenhuma emissora disponível para este estilo agora.</p>
           )}
           {styleStations.length > 0 && (
-            <div className="grid grid-cols-3 gap-3" role="group" aria-label="Emissoras do estilo">
+            <div className="grid grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 lg:gap-4" role="group" aria-label="Emissoras do estilo">
               {styleStations.map((station) => {
                 const isCurrent = isLive && currentTrack?.id === `live-${station.id}`;
                 return (
@@ -327,7 +327,7 @@ export const RadioView: React.FC = () => {
       {genres.map((genre) => (
         <div key={genre.id} aria-label={genre.name} role="group">
           <h2 className="text-[22px] font-bold text-label tracking-tight mb-2.5">{genre.name}</h2>
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 lg:gap-4">
             {genre.stations.map((station) => {
               // A station of this tab, not the radio of an artist that happens to share its number
               const isCurrent = radioStation?.id === station.id && !radioStation.source;

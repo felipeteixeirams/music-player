@@ -90,3 +90,29 @@ export function addTrackToPlaylist(playlists: Playlist[], id: string, track: Tra
 export function removeTrackFromPlaylist(playlists: Playlist[], id: string, trackId: string): Playlist[] {
   return playlists.map((p) => (p.id === id ? { ...p, tracks: p.tracks.filter((t) => t.id !== trackId) } : p));
 }
+
+export function movePlaylistTrack(playlists: Playlist[], id: string, fromIndex: number, toIndex: number): Playlist[] {
+  return playlists.map((p) => {
+    if (p.id !== id) return p;
+    const tracks = [...p.tracks];
+    if (fromIndex < 0 || fromIndex >= tracks.length || toIndex < 0 || toIndex >= tracks.length) return p;
+    const [moved] = tracks.splice(fromIndex, 1);
+    tracks.splice(toIndex, 0, moved);
+    return { ...p, tracks };
+  });
+}
+
+export function sortPlaylistTracks(playlists: Playlist[], id: string, sortBy: 'title' | 'artist'): Playlist[] {
+  return playlists.map((p) => {
+    if (p.id !== id) return p;
+    const tracks = [...p.tracks];
+    tracks.sort((a, b) => {
+      if (sortBy === 'title') {
+        return a.title.localeCompare(b.title, 'pt-BR', { sensitivity: 'base' });
+      } else {
+        return a.artist.localeCompare(b.artist, 'pt-BR', { sensitivity: 'base' });
+      }
+    });
+    return { ...p, tracks };
+  });
+}

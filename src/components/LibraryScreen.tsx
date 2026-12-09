@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
-import { Bell, BarChart3, ChevronRight, Clock, Disc3, ListMusic, Mic2, Music2, Pencil, Play, Plus, Podcast, Sparkles, Trash2 } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Bell, BarChart3, ChevronDown, ChevronRight, ChevronUp, Clock, Disc3, Download, ListMusic, Mic2, Music2, Pencil, Play, Plus, Podcast, Shuffle, Sparkles, Trash2 } from 'lucide-react';
 import type { Track } from '../types/music';
 import { groupByAlbum, groupByArtist, tracksOf, type LibraryGroup, type LibraryView } from '../utils/library';
 import { TrackList } from './TrackList';
 import { usePlaylists } from '../context/PlaylistsContext';
+import { useAudio } from '../context/AudioContext';
 import { ConfirmDialog, NameDialog } from './Dialogs';
 import { RemoteImage } from './RemoteImage';
 import { usePodcastFollows } from '../hooks/usePodcastFollows';
@@ -12,6 +13,7 @@ import type { PodcastShowSummary } from '../types/music';
 import { StatsView } from './StatsView';
 import { NotificationsScreen } from './NotificationsScreen';
 import { useNotifications } from '../context/NotificationsContext';
+import { PlaylistSuggestions } from './PlaylistSuggestions';
 
 interface LibraryScreenProps {
   view: LibraryView | null;
@@ -67,10 +69,29 @@ const Row: React.FC<{ icon?: React.ReactNode; cover?: string; placeholder?: Reac
 
 /** The Library tab: a menu of sections, as in Apple Music, and the screen of each one. */
 export const LibraryScreen: React.FC<LibraryScreenProps> = ({ view, onNavigate, liked, recent, onClearHistory, onPlay, onOpenShow }) => {
-  const { playlists, createNew, rename, remove, removeTrack, openSmartPlaylist } = usePlaylists();
+  const { playlists, createNew, rename, remove, addTrack, removeTrack, moveTrack, sortTracks, openSmartPlaylist, openSpotifyImport } = usePlaylists();
+  const { isShuffle, toggleShuffle } = useAudio();
   const follows = usePodcastFollows();
   const { unread } = useNotifications();
   const [dialog, setDialog] = useState<'create' | 'rename' | 'delete' | 'clear' | null>(null);
+  const [isReordering, setIsReordering] = useState(false);
+
+  const activePlaylistId = view?.kind === 'playlist' ? view.id : null;
+  useEffect(() => {
+    setIsReordering(false);
+  }, [activePlaylistId]);
+
+  const fallbackSeedTracks = useMemo(() => {
+    const seen = new Set<string>();
+    const combined: Track[] = [];
+    for (const track of [...recent, ...liked]) {
+      if (!track?.id || seen.has(track.id)) continue;
+      seen.add(track.id);
+      combined.push(track);
+      if (combined.length >= 24) break;
+    }
+    return combined;
+  }, [recent, liked]);
 
   if (view?.kind === 'notifications') {
     return <NotificationsScreen />;
@@ -121,6 +142,23 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({ view, onNavigate, 
           </span>
         </button>
 
+        <button
+          type="button"
+          onClick={openSpotifyImport}
+          className="group relative my-2 w-full overflow-hidden rounded-[20px] bg-emerald-950/40 border border-emerald-500/20 p-4 text-left text-white shadow-lg shadow-emerald-950/20 transition-transform active:scale-[0.98]"
+        >
+          <span className="flex items-center gap-3">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-emerald-500/20 text-emerald-400">
+              <Download className="h-6 w-6" aria-hidden="true" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[17px] font-semibold text-emerald-100">Importar do Spotify</span>
+              <span className="block text-[13px] text-emerald-200/70">Cole o link de uma playlist pública para sincronizar</span>
+            </span>
+            <ChevronRight className="h-5 w-5 shrink-0 text-emerald-300/50" aria-hidden="true" />
+          </span>
+        </button>
+
         {playlists.map((playlist) => (
           <Row
             key={playlist.id}
@@ -161,38 +199,142 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({ view, onNavigate, 
     if (!playlist) {
       return <p className="px-4 py-12 text-center text-[13px] text-label-secondary">Esta playlist não existe mais.</p>;
     }
+
     return (
       <div>
-        <div className="px-4 pt-1 pb-2 flex items-center gap-2">
-          <button
-            onClick={() => playlist.tracks[0] && onPlay(playlist.tracks[0], playlist.tracks)}
-            disabled={playlist.tracks.length === 0}
-            className="flex items-center gap-1.5 px-5 py-2 rounded-full bg-accent text-white text-[15px] font-semibold disabled:opacity-40 active:scale-95 transition-transform"
-          >
-            <Play className="w-4 h-4 fill-current" aria-hidden="true" />
-            Tocar
-          </button>
-          <button
-            onClick={() => setDialog('rename')}
-            aria-label="Renomear playlist"
-            className="w-10 h-10 rounded-full bg-fill-tertiary text-label flex items-center justify-center active:scale-90 transition-transform"
-          >
-            <Pencil className="w-4 h-4" />
-          </button>
-          <button
-            onClick={() => setDialog('delete')}
-            aria-label="Apagar playlist"
-            className="w-10 h-10 rounded-full bg-fill-tertiary text-label flex items-center justify-center active:scale-90 transition-transform"
-          >
-            <Trash2 className="w-4 h-4" />
-          </button>
+        <div className="px-4 pt-1 pb-2 flex items-center justify-between gap-2 flex-wrap">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => playlist.tracks[0] && onPlay(playlist.tracks[0], playlist.tracks)}
+              disabled={playlist.tracks.length === 0}
+              className="flex items-center gap-1.5 px-5 py-2 rounded-full bg-accent text-white text-[15px] font-semibold disabled:opacity-40 active:scale-95 transition-transform"
+            >
+              <Play className="w-4 h-4 fill-current" aria-hidden="true" />
+              Tocar
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (playlist.tracks.length === 0) return;
+                if (!isShuffle) toggleShuffle();
+                const randomTrack = playlist.tracks[Math.floor(Math.random() * playlist.tracks.length)];
+                onPlay(randomTrack, playlist.tracks);
+              }}
+              disabled={playlist.tracks.length === 0}
+              className="flex items-center gap-1.5 px-4 py-2 rounded-full bg-fill-tertiary text-accent text-[15px] font-semibold disabled:opacity-40 active:scale-95 transition-transform"
+            >
+              <Shuffle className="w-4 h-4" aria-hidden="true" />
+              Aleatório
+            </button>
+          </div>
+          <div className="flex items-center gap-2 flex-wrap">
+            {playlist.tracks.length > 1 && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setIsReordering((prev) => !prev)}
+                  aria-pressed={isReordering}
+                  className={`min-h-[36px] px-3.5 py-1.5 rounded-full text-xs font-semibold transition-colors ${
+                    isReordering ? 'bg-accent text-white' : 'bg-fill-tertiary text-label hover:bg-fill-secondary'
+                  }`}
+                >
+                  {isReordering ? 'Concluir' : 'Reordenar'}
+                </button>
+                <div className="flex items-center gap-1 bg-fill-tertiary rounded-full p-0.5 text-xs" role="group" aria-label="Ordenar faixas">
+                  <button
+                    type="button"
+                    onClick={() => sortTracks(playlist.id, 'title')}
+                    aria-label="Ordenar por título"
+                    title="Ordenar por título"
+                    className="min-h-[32px] px-2.5 py-1 rounded-full text-label-secondary hover:text-label active:text-label"
+                  >
+                    A–Z
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => sortTracks(playlist.id, 'artist')}
+                    aria-label="Ordenar por artista"
+                    title="Ordenar por artista"
+                    className="min-h-[32px] px-2.5 py-1 rounded-full text-label-secondary hover:text-label active:text-label"
+                  >
+                    Artista
+                  </button>
+                </div>
+              </>
+            )}
+            <button
+              type="button"
+              onClick={() => setDialog('rename')}
+              aria-label="Renomear playlist"
+              className="w-10 h-10 rounded-full bg-fill-tertiary text-label flex items-center justify-center active:scale-90 transition-transform"
+            >
+              <Pencil className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setDialog('delete')}
+              aria-label="Apagar playlist"
+              className="w-10 h-10 rounded-full bg-fill-tertiary text-label flex items-center justify-center active:scale-90 transition-transform"
+            >
+              <Trash2 className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
-        <TrackList
-          tracks={playlist.tracks}
-          emptyMessage="Esta playlist está vazia. Toque no botão de lista em uma música para adicioná-la."
-          onTrackSelect={(track) => onPlay(track, playlist.tracks)}
-          onRemove={(track) => removeTrack(playlist.id, track.id)}
+        {isReordering && playlist.tracks.length > 1 ? (
+          <div className="px-4 py-2 space-y-2">
+            <p className="text-xs text-label-secondary">Toque nas setas para mover a faixa para cima ou para baixo:</p>
+            <ul className="space-y-1.5" aria-label="Reordenar faixas da playlist">
+              {playlist.tracks.map((track, idx) => (
+                <li key={track.id} className="flex items-center justify-between gap-3 p-2 rounded-card bg-elevated">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="text-xs text-label-secondary font-mono w-5 text-center">{idx + 1}</span>
+                    <RemoteImage src={track.coverUrl} alt="" className="w-10 h-10 rounded object-cover" />
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-label truncate">{track.title}</p>
+                      <p className="text-xs text-label-secondary truncate">{track.artist}</p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => idx > 0 && moveTrack(playlist.id, idx, idx - 1)}
+                      disabled={idx === 0}
+                      aria-label={`Mover ${track.title} para cima`}
+                      className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg bg-fill-tertiary text-label disabled:opacity-30 active:scale-90"
+                    >
+                      <ChevronUp className="w-5 h-5" aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => idx < playlist.tracks.length - 1 && moveTrack(playlist.id, idx, idx + 1)}
+                      disabled={idx === playlist.tracks.length - 1}
+                      aria-label={`Mover ${track.title} para baixo`}
+                      className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg bg-fill-tertiary text-label disabled:opacity-30 active:scale-90"
+                    >
+                      <ChevronDown className="w-5 h-5" aria-hidden="true" />
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : (
+          <TrackList
+            tracks={playlist.tracks}
+            emptyMessage="Esta playlist está vazia. Toque no botão de lista em uma música para adicioná-la."
+            onTrackSelect={(track) => onPlay(track, playlist.tracks)}
+            onRemove={(track) => removeTrack(playlist.id, track.id)}
+          />
+        )}
+
+        <PlaylistSuggestions
+          key={playlist.id}
+          playlistId={playlist.id}
+          playlistTracks={playlist.tracks}
+          fallbackSeedTracks={fallbackSeedTracks}
+          onAddTrack={(track) => addTrack(playlist.id, track)}
         />
 
         {dialog === 'rename' && (

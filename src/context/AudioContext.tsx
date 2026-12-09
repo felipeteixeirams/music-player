@@ -13,6 +13,7 @@ import {
 } from '../utils/audioEngine';
 import { allowanceDay, KNOWN_LOOKAHEAD, MAX_QUEUE_SKIPS, nextKnownIndex, skipNotice } from '../utils/smartQueue';
 import { fetchRadioBatch } from '../utils/catalogClient';
+import { fetchAutoplayTracks, readAutoplay, saveAutoplay } from '../utils/autoplay';
 import { needsRadioRefill, pickRadioRefill } from '../utils/radioQueue';
 import { MAX_EMPTY_PAGES, needsMoreTracks, newTracks, type QueueSource } from '../utils/queueSource';
 import { useAuth } from './AuthContext';
@@ -63,6 +64,8 @@ interface AudioContextType {
   isMuted: boolean;
   isShuffle: boolean;
   repeatMode: RepeatMode;
+  autoplayEnabled: boolean;
+  toggleAutoplay: () => void;
   activeEngine: AudioEngineType;
   preferredEngine: AudioEngineType;
   isBuffering: boolean;
@@ -184,7 +187,21 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [volume, setVolumeState] = useState<number>(0.85);
   const [isMuted, setIsMuted] = useState<boolean>(false);
   const [isShuffle, setIsShuffle] = useState<boolean>(false);
-  const [repeatMode, setRepeatMode] = useState<RepeatMode>('all');
+  const [repeatMode, setRepeatMode] = useState<RepeatMode>('off');
+  const [autoplayEnabled, setAutoplayEnabled] = useState<boolean>(() =>
+    readAutoplay(typeof localStorage === 'undefined' ? null : localStorage)
+  );
+  const autoplayEnabledRef = useRef(autoplayEnabled);
+  autoplayEnabledRef.current = autoplayEnabled;
+  const autoplayBusyRef = useRef(false);
+
+  const toggleAutoplay = useCallback(() => {
+    setAutoplayEnabled((prev) => {
+      const next = !prev;
+      saveAutoplay(typeof localStorage === 'undefined' ? null : localStorage, next);
+      return next;
+    });
+  }, []);
   
   const [activeEngine, setActiveEngine] = useState<AudioEngineType>('fallback');
   // The YouTube player's length is believed only when it is close to the catalog's (INV-PLAY-21); the preview's own (30 s) always is
@@ -774,12 +791,12 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         audio.play().catch(() => {});
         return;
       }
-      playNext();
+      playNextRef.current();
     };
 
     audio.addEventListener('ended', onEnded);
     return () => audio.removeEventListener('ended', onEnded);
-  }, [queue, currentIndex, isShuffle, repeatMode, radioStation]);
+  }, [repeatMode]);
 
   // Predictive Pre-Buffering & Cache Priming for Next Track in Queue
   useEffect(() => {
@@ -1097,26 +1114,70 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
 
     const advance = () => {
-      let nextIdx = getNextTrackIndex(currentIndex, queue.length, isShuffle, repeatMode);
+      const atFiniteEnd = repeatMode === 'off' && currentIndex >= queue.length - 1 && (!isShuffle || queue.length <= 1);
+      let nextIdx = atFiniteEnd ? -1 : getNextTrackIndex(currentIndex, queue.length, isShuffle, repeatMode);
       // With the allowance of new tracks spent, the next one is the next whose video is already known (when the order is the list's own)
-      if (quotaSpentDayRef.current === allowanceDay() && !isShuffle && repeatMode !== 'one') {
+      if (quotaSpentDayRef.current === allowanceDay() && !isShuffle && repeatMode !== 'one' && nextIdx >= 0) {
         const known = nextKnownIndex(queue, currentIndex, (track) => Boolean(track.sources.youtubeId || track.sources.localUrl || knownVideoIds(track.id)?.length));
         if (known >= 0) {
-          if (known > nextIdx && nextIdx >= 0) queueSkipsRef.current = { count: queueSkipsRef.current.count + (known - nextIdx), quota: true };
+          if (known > nextIdx) queueSkipsRef.current = { count: queueSkipsRef.current.count + (known - nextIdx), quota: true };
           nextIdx = known;
         }
       }
       if (nextIdx >= 0 && nextIdx < queue.length) {
         setCurrentIndex(nextIdx);
         loadAndPlayTrack(queue[nextIdx], preferredEngine, true, 'queue');
-      } else {
-        setIsPlaying(false);
-        // The rest of the list was passed over for having no video: say so instead of stopping in silence
-        if (queueSkipsRef.current.count > 0) {
-          const notice = skipNotice(queueSkipsRef.current.count, queueSkipsRef.current.quota);
-          queueSkipsRef.current = { count: 0, quota: false };
-          if (notice) flashNotice(notice);
-        }
+        return;
+      }
+
+      const seedTrack = currentTrackRef.current;
+      if (atFiniteEnd && autoplayEnabledRef.current && seedTrack && queueSkipsRef.current.count === 0 && !autoplayBusyRef.current) {
+        autoplayBusyRef.current = true;
+        const tokenSnapshot = loadTokenRef.current;
+        const startQueue = queueRef.current;
+        const startTrackId = seedTrack.id;
+        setIsBuffering(true);
+        void fetchAutoplayTracks(seedTrack, startQueue)
+          .then((added) => {
+            if (
+              loadTokenRef.current !== tokenSnapshot ||
+              radioStationRef.current ||
+              queueRef.current !== startQueue ||
+              currentTrackRef.current?.id !== startTrackId
+            ) {
+              return;
+            }
+            if (added.length === 0) {
+              setIsPlaying(false);
+              setIsBuffering(false);
+              return;
+            }
+            const nextQueue = [...startQueue, ...added];
+            queueRef.current = nextQueue;
+            setQueue(nextQueue);
+            setCurrentIndex(startQueue.length);
+            loadAndPlayTrack(added[0], preferredEngine, true, 'queue');
+            flashNotice('Continuando com músicas parecidas.');
+          })
+          .catch(() => {
+            if (loadTokenRef.current === tokenSnapshot) {
+              setIsPlaying(false);
+              setIsBuffering(false);
+            }
+          })
+          .finally(() => {
+            autoplayBusyRef.current = false;
+          });
+        return;
+      }
+
+      setIsPlaying(false);
+      setIsBuffering(false);
+      // The rest of the list was passed over for having no video: say so instead of stopping in silence
+      if (queueSkipsRef.current.count > 0) {
+        const notice = skipNotice(queueSkipsRef.current.count, queueSkipsRef.current.quota);
+        queueSkipsRef.current = { count: 0, quota: false };
+        if (notice) flashNotice(notice);
       }
     };
 
@@ -1134,7 +1195,7 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       return;
     }
     advance();
-  }, [radioStation, refillRadio, loadMoreQueue, currentIndex, queue, isShuffle, repeatMode, preferredEngine, loadAndPlayTrack]);
+  }, [radioStation, refillRadio, loadMoreQueue, currentIndex, queue, isShuffle, repeatMode, preferredEngine, loadAndPlayTrack, flashNotice]);
 
   playNextRef.current = playNext;
 
@@ -1402,6 +1463,8 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       isMuted,
       isShuffle,
       repeatMode,
+      autoplayEnabled,
+      toggleAutoplay,
       activeEngine,
       preferredEngine,
       isBuffering,
@@ -1460,6 +1523,8 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       isMuted,
       isShuffle,
       repeatMode,
+      autoplayEnabled,
+      toggleAutoplay,
       activeEngine,
       preferredEngine,
       isBuffering,

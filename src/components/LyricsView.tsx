@@ -42,7 +42,7 @@ export const LyricsView: React.FC<LyricsViewProps> = ({ lines, synced, currentTi
 
     container.scrollTo({
       top: Math.max(0, targetScroll),
-      behavior: smooth ? 'smooth' : 'auto'
+      behavior: smooth && !document.documentElement.classList.contains('tv-perf') ? 'smooth' : 'auto'
     });
   }, [activeIndex]);
 
@@ -87,7 +87,7 @@ export const LyricsView: React.FC<LyricsViewProps> = ({ lines, synced, currentTi
         onWheel={handleUserInteraction}
         className="absolute inset-0 overflow-y-auto text-left no-scrollbar [mask-image:linear-gradient(to_bottom,transparent,#000_10%,#000_90%,transparent)] px-2"
       >
-        <div className="space-y-6 py-20 pb-32">
+        <div className="space-y-5 lg:space-y-6 py-12 lg:py-20 pb-24">
           {lines.map((line, idx) => {
             const isActive = idx === activeIndex;
             const isPast = idx < activeIndex;
@@ -109,12 +109,12 @@ export const LyricsView: React.FC<LyricsViewProps> = ({ lines, synced, currentTi
                 data-active={isActive || undefined}
                 className={`transition-all duration-300 leading-tight ${
                   !synced
-                    ? 'text-[24px] sm:text-[28px] font-bold text-white'
+                    ? 'text-[22px] sm:text-[26px] lg:text-[28px] font-bold text-white'
                     : isActive
-                    ? 'text-[30px] sm:text-[34px] font-extrabold text-white drop-shadow-[0_2px_18px_rgba(255,255,255,0.4)] scale-[1.02] origin-left py-1'
+                    ? 'text-[26px] sm:text-[30px] lg:text-[34px] font-extrabold text-white scale-[1.02] origin-left py-1'
                     : isPast
-                    ? 'text-[24px] sm:text-[28px] font-bold text-white/35 hover:text-white/60 active:scale-[0.99]'
-                    : 'text-[24px] sm:text-[28px] font-bold text-white/55 hover:text-white/80 active:scale-[0.99]'
+                    ? 'text-[22px] sm:text-[26px] lg:text-[28px] font-bold text-white/35 hover:text-white/60 active:scale-[0.99]'
+                    : 'text-[22px] sm:text-[26px] lg:text-[28px] font-bold text-white/55 hover:text-white/80 active:scale-[0.99]'
                 } ${synced ? 'cursor-pointer' : ''}`}
               >
                 {line.text}

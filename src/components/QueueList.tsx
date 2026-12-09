@@ -1,15 +1,29 @@
 import React, { useRef, useState } from 'react';
-import { AlignJustify, Trash2 } from 'lucide-react';
+import { AlignJustify, Infinity as InfinityIcon, Trash2 } from 'lucide-react';
 import { useAudio } from '../context/AudioContext';
 import { RemoteImage } from './RemoteImage';
+import { isPodcastTrack } from '../utils/podcastTrack';
 
 const MAX_ROWS = 50;
 
 /** What plays after the current track, in the queue's order; a tap plays that track and the handle drags it elsewhere. */
 export const QueueList: React.FC = () => {
-  const { queue, currentIndex, playTrack, radioStation, moveQueueTrack, removeFromQueue } = useAudio();
+  const {
+    currentTrack,
+    queue,
+    currentIndex,
+    playTrack,
+    radioStation,
+    isLive,
+    repeatMode,
+    autoplayEnabled,
+    toggleAutoplay,
+    moveQueueTrack,
+    removeFromQueue
+  } = useAudio();
   const first = currentIndex + 1;
   const upcoming = queue.slice(first, first + MAX_ROWS);
+  const canAutoplay = !radioStation && !isLive && !isPodcastTrack(currentTrack);
 
   // The row being dragged and how far it moved; the rows between shift to make room, the move is made on release
   const [drag, setDrag] = useState<{ row: number; dy: number } | null>(null);
@@ -29,9 +43,31 @@ export const QueueList: React.FC = () => {
 
   return (
     <div role="region" aria-label="Fila de reprodução" className="absolute inset-0 overflow-y-auto text-left no-scrollbar">
-      <h3 className="pb-2 text-[17px] font-bold text-label">{radioStation ? `Rádio ${radioStation.name}` : 'Continue tocando'}</h3>
+      <div className="flex items-center justify-between gap-2 pb-2">
+        <h3 className="text-[17px] font-bold text-label">{radioStation ? `Rádio ${radioStation.name}` : 'Continue tocando'}</h3>
+        {canAutoplay && (
+          <button
+            type="button"
+            role="switch"
+            aria-checked={autoplayEnabled}
+            aria-label="Reprodução automática"
+            onClick={toggleAutoplay}
+            title={autoplayEnabled ? 'Reprodução automática ativada' : 'Reprodução automática desativada'}
+            className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[13px] font-medium transition-colors ${
+              autoplayEnabled ? 'bg-accent/20 text-accent' : 'bg-fill-tertiary text-label-secondary hover:text-label'
+            }`}
+          >
+            <InfinityIcon className="h-4 w-4" aria-hidden="true" />
+            <span>Auto</span>
+          </button>
+        )}
+      </div>
       {upcoming.length === 0 ? (
-        <p className="text-[15px] text-label-secondary">Não há mais faixas a seguir.</p>
+        <p className="text-[15px] text-label-secondary">
+          {canAutoplay && autoplayEnabled && repeatMode === 'off'
+            ? 'Músicas parecidas tocarão automaticamente ao fim desta faixa.'
+            : 'Não há mais faixas a seguir.'}
+        </p>
       ) : (
         <ul ref={listRef}>
           {upcoming.map((track, row) => {
