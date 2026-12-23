@@ -1,6 +1,6 @@
 # Especificação: playlists colaborativas (esboço revisado)
 
-Status: **esboço para decisão, nada implementado**. Primeira versão em 2026-11-02; **revisada no mesmo dia com as decisões do usuário** (seção abaixo). Pertence ao master [Contas e dados](../../masters/accounts-and-data.md). Rótulos de evidência: 🔎 lido no código deste repositório; 📖 fonte externa; 💭 hipótese ou estimativa minha, não medida.
+Status: **decidida em 2026-12-23, pronta para implementar em etapas; nada implementado ainda** (além da caixa de avisos, fase 0). Primeira versão em 2026-11-02; **revisada no mesmo dia com as decisões do usuário** (seção abaixo). Pertence ao master [Contas e dados](../../masters/accounts-and-data.md). Rótulos de evidência: 🔎 lido no código deste repositório; 📖 fonte externa; 💭 hipótese ou estimativa minha, não medida.
 
 ## Objetivo
 
@@ -17,6 +17,72 @@ Uma pessoa registrada no app transforma uma playlist sua em **colaborativa com m
 | 5 | É **uma pessoa a mais**, nunca um grupo: no máximo duas participantes por playlist. |
 | 6 | O limite é de **10 playlists colaborativas**. A pessoa vê o limite ao tentar convidar alguém, no momento de tornar uma playlist colaborativa. |
 | 7 | Nada será implementado agora: só a spec, com uma proposta de interface e as lacunas a decidir. |
+
+## Decisões de 2026-12-23
+
+O usuário definiu o app como **hobby** (não negócio), tirou **compartilhar música** do escopo e escolheu a playlist colaborativa como a única frente desta rodada. Fecham as lacunas que estavam abertas (onde divergirem do texto mais abaixo, valem estas):
+
+| Lacuna | Decisão |
+| --- | --- |
+| L2 | Ao recusar, cancelar, expirar, remover ou a convidada sair, a playlist **volta a ser só da dona**, com todas as faixas, e deixa de contar no limite. |
+| L4 | Convite **expira em 30 dias**; depois de recusado pode convidar de novo; máximo de **10 convites por pessoa por dia**. |
+| L6 | As **duas** adicionam, movem e removem qualquer faixa, com "desfazer"; só a dona renomeia e exclui. |
+| L7 | Aviso em **tudo que muda o vínculo**: convite recebido, aceito, recusado, cancelado, expirado; convidada removida ou que saiu; playlist excluída. Mudança de faixas não avisa. Guarda por 90 dias (já implementado). |
+| L8 | Push **fora desta rodada**. |
+| Foto | JPEG, PNG ou WebP; corte quadrado; gravada em 512x512 comprimida; mínimo de 200 pixels de lado. |
+
+Sem "Salvar uma cópia só minha": a L5 já decidiu que a convidada sai sem levar nada. L10 a L13 são escolhas técnicas e seguem a recomendação da tabela de lacunas.
+
+## Cartões e critérios de aceite
+
+A fila da esteira é local; esta seção é a cópia durável dos cartões. Todos têm risco alto (persistência e permissões). Nenhum cria função nova na Vercel: o cliente fala com o Supabase por RLS e funções do banco.
+
+### COLAB-1: banco das playlists compartilhadas (migração `0008`)
+
+- **AC1** O sistema SHALL permitir que só a dona e a convidada **ativa** leiam a lista e as faixas; um terceiro e a convidada pendente não leem faixas.
+- **AC2** O sistema SHALL mudar o estado do convite somente por funções do banco (convidar, responder, cancelar, remover, sair, excluir); nenhum cliente grava convite ou aviso direto.
+- **AC3** IF um convite ou um aceite levaria alguém a mais de 10 (participações ativas como dona ou convidada, mais convites pendentes da dona) THEN o sistema SHALL recusar com um código de erro próprio.
+- **AC4** IF a pessoa já fez 10 convites no dia THEN o sistema SHALL recusar o seguinte.
+- **AC5** WHEN um convite com mais de 30 dias for consultado ou respondido por qualquer das duas THEN o sistema SHALL desfazê-lo e avisar a dona uma única vez.
+- **AC6** WHEN o vínculo mudar (os eventos da L7) THEN o sistema SHALL gravar o aviso à outra pessoa por `notify_user`, com título e texto em português e sem e-mail.
+- **AC7** O sistema SHALL limitar a 500 faixas por playlist e forçar `added_by` à pessoa que grava; as duas inserem, movem e apagam quando ativa; só a dona renomeia e exclui.
+- **AC8** IF a migração não estiver aplicada THEN o sistema SHALL seguir funcionando e `/api/health?deep=1` SHALL avisar com o id `migrations-shared-playlists`.
+
+### COLAB-2: perfil com nome e foto (migração `0009`)
+
+- **AC1** O sistema SHALL oferecer em Ajustes a edição do nome de exibição (1 a 40 caracteres) e da foto ou avatar.
+- **AC2** O sistema SHALL gerar uma vez por conta um código de 4 dígitos, mostrado junto do nome ("Bruno #4821").
+- **AC3** WHEN a pessoa enviar uma imagem JPEG, PNG ou WebP com ao menos 200 px de lado THEN o sistema SHALL oferecer o corte quadrado e gravar 512x512 comprimida.
+- **AC4** IF o formato for outro ou a imagem for menor que 200 px THEN o sistema SHALL recusar com o motivo na tela.
+- **AC5** O sistema SHALL oferecer a biblioteca Open Peeps com os arquivos no repositório; IF a licença CC0 não for confirmada no arquivo de licença da fonte THEN o trabalho SHALL parar e perguntar.
+- **AC6** O sistema SHALL mostrar a imagem genérica a quem não escolheu foto, e ela não conta como perfil completo.
+- **AC7** O sistema SHALL expor aos demais logados só nome, código e foto, nunca e-mail; só a própria pessoa altera o seu perfil.
+
+### COLAB-3: convidar, aceitar e recusar (depende de COLAB-1 e COLAB-2)
+
+- **AC1** WHEN a dona tocar em "Colaborar" THEN o sistema SHALL mostrar "N de 10 playlists colaborativas", a busca e a lista de pessoas com perfil completo, sem ela própria.
+- **AC2** IF quem convida ou aceita não tiver nome e foto THEN o sistema SHALL explicar e levar à edição do perfil.
+- **AC3** IF o limite de 10 foi atingido THEN o sistema SHALL mostrar o motivo no lugar da busca.
+- **AC4** WHEN o convite for enviado THEN o sistema SHALL mostrar "Convite enviado a <nome> · aguardando", com a opção de cancelar.
+- **AC5** WHEN a convidada abrir os Avisos THEN o sistema SHALL mostrar quem convidou, o nome e o número de faixas, com "Aceitar" e "Recusar".
+- **AC6** WHEN aceitar THEN a playlist SHALL aparecer na lista das duas, com "com <nome>"; WHEN recusar, cancelar ou expirar THEN SHALL voltar a ser só da dona, com as faixas.
+- **AC7** IF não houver rede THEN o sistema SHALL avisar e não enfileirar a ação de convite.
+- **AC8** A mudança da playlist pessoal para a compartilhada SHALL não perder faixas nem recriar a pessoal em outro aparelho da mesma conta.
+
+### COLAB-4: editar a duas (depende de COLAB-3)
+
+- **AC1** WHEN qualquer das duas adicionar, remover ou mover uma faixa THEN a outra SHALL ver a mudança ao abrir a playlist ou voltar ao app.
+- **AC2** O sistema SHALL mostrar quem adicionou cada faixa e oferecer "desfazer" ao remover.
+- **AC3** IF faltar rede THEN a operação de faixa SHALL ficar numa fila local e ser reenviada sem duplicar; a recusada pelo banco SHALL ser descartada com aviso.
+- **AC4** WHEN as duas mexerem ao mesmo tempo THEN a ordem SHALL convergir na leitura seguinte.
+- **AC5** As playlists pessoais SHALL continuar no instantâneo da conta, sem mudança.
+
+### COLAB-5: remover, sair, excluir e liberar (depende de COLAB-4)
+
+- **AC1** A dona SHALL poder remover a convidada e excluir a playlist, e SHALL não ver "Sair".
+- **AC2** A convidada SHALL poder sair, perdendo o acesso; as faixas que adicionou ficam com a dona.
+- **AC3** Cada uma dessas ações SHALL pedir confirmação que diga o efeito para as duas pessoas.
+- **AC4** WHEN a funcionalidade for liberada THEN cada conta SHALL receber um aviso, uma única vez, pedindo para completar nome e foto.
 
 ## Fora de escopo (por enquanto)
 
@@ -187,7 +253,7 @@ Tocar numa pessoa abre a confirmação: **"Convidar Ana para 'Treino'? Ela preci
  │  [ ▶ Tocar ]  ✎  ⋯                          │
  │   Faixa 1                       adicionada por Ana  │
  ⋯ (dona): "Remover Ana", "Excluir playlist"
- ⋯ (convidada): "Salvar uma cópia só minha", "Sair da playlist"
+ ⋯ (convidada): "Sair da playlist"
 ```
 
 A dona não vê "Sair". Em "Excluir playlist" a confirmação explica: **"Isto apaga 'Treino' para você e para a Ana. Não dá para desfazer."** Em "Remover Ana": "Ana perde o acesso. As faixas ficam com você."
@@ -216,9 +282,9 @@ Um aviso novo também aparece como faixa discreta no topo do Início, enquanto n
 
 **6. Lista de playlists:** as colaborativas ficam **na mesma lista**, com o ícone 👥 e o subtítulo "com Ana" (ou "convite pendente"); sem seção separada, porque são no máximo 10.
 
-**Textos curtos** (Português, tom do app): "Colaborar", "Convidar para colaborar", "Convite enviado a <nome> · aguardando", "<nome> convidou você para <playlist>", "Aceitar", "Recusar", "Cancelar convite", "Remover <nome>", "Excluir playlist", "Sair da playlist", "Salvar uma cópia só minha", "<N> de 10 playlists colaborativas".
+**Textos curtos** (Português, tom do app): "Colaborar", "Convidar para colaborar", "Convite enviado a <nome> · aguardando", "<nome> convidou você para <playlist>", "Aceitar", "Recusar", "Cancelar convite", "Remover <nome>", "Excluir playlist", "Sair da playlist", "<N> de 10 playlists colaborativas".
 
-## Lacunas e decisões a tomar
+## Lacunas e decisões
 
 Cada linha tem a **recomendação** que eu adotaria se o usuário concordar. "Decidida" são as que o usuário já fechou; as demais estão abertas.
 
@@ -253,11 +319,11 @@ Ids provisórios: viram `INV-…` no master [Contas e dados](../../masters/accou
 ## Fases sugeridas
 
 0. **Caixa de avisos dentro do app** (`user_notifications`, tela Avisos, contador, aviso no Início). Vale por si só e desbloqueia o resto. **Feita em 2026-11-19** (migração `0007_user_notifications.sql`, aplicar à mão no SQL Editor; invariantes INV-NOT-01 a 03 no master de contas e dados). Ainda sem produtor de avisos: os convites entram na fase 3.
-1. **Banco e testes** da colaboração (migração `0006`, RLS, funções, gatilhos), sem interface.
+1. **Banco e testes** da colaboração (migração `0008`, RLS, funções, gatilhos), sem interface.
 2. **Nome de exibição, foto e a busca de pessoas.** Foto enviada pela pessoa (requisitos do usuário, 2026-11-19): aceitar só formatos de imagem compatíveis com a web; validar a resolução (a densidade em DPI é metadado de impressão e não entra na conta; o que pesa é a largura e a altura em pixels); comprimir antes de gravar, para não onerar o armazenamento; e, quando a imagem não for quadrada, oferecer um corte 1:1 antes de gravar. Ainda por decidir: formatos aceitos, dimensão final e a qualidade da compressão (ver a pergunta registrada em 2026-11-19).
 3. **Convidar, aceitar e recusar**, com o estado pendente.
 4. **Editar em conjunto** (adicionar, remover, mover, "adicionada por", fila local).
-5. **Remover convidada, sair, excluir**, "Salvar uma cópia só minha".
+5. **Remover convidada, sair, excluir.**
 6. Depois, opcional: push.
 
 ## Riscos
