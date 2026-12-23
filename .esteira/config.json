@@ -1,0 +1,44 @@
+{
+  "esquemaVersao": 1,
+  "projeto": "music-player",
+  "verificacao": [
+    {
+      "papel": "teste",
+      "dir": ".",
+      "comando": "npm test",
+      "timeoutSeg": 900,
+      "env": {}
+    },
+    {
+      "papel": "lint",
+      "dir": ".",
+      "comando": "npm run lint",
+      "timeoutSeg": 900,
+      "env": {}
+    }
+  ],
+  "falhasConhecidas": ".esteira/falhas-conhecidas.json",
+  "gates": [],
+  "pisoDeModelos": {},
+  "fila": {
+    "fonte": "local"
+  },
+  "integracao": {
+    "ramoPrincipal": "main",
+    "politica": "pr",
+    "prefixoWorktree": ".claude/worktrees/"
+  },
+  "docs": {
+    "specs": "docs/specs",
+    "decisoes": null,
+    "instrucoes": [
+      "AGENTS.md"
+    ]
+  },
+  "alertaDias": 3,
+  "maxImplementadores": 2,
+  "pausado": false,
+  "integridade": {
+    "configGit": false
+  }
+}
