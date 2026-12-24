@@ -7,7 +7,15 @@ import { getSession } from '../utils/authClient';
 import { readSupabaseConfig } from '../utils/supabaseConfig';
 import { createRestCaller, RemoteError } from '../utils/supabaseRest';
 import { createSharedRemote } from '../utils/sharedPlaylistsRemote';
-import { inviteProblem, movedCopies, OFFLINE_MESSAGE, type PendingInvite, type SharedPlaylist } from '../utils/sharedPlaylists';
+import {
+  inviteProblem,
+  mergeCopies,
+  movedCopies,
+  OFFLINE_MESSAGE,
+  wasInvited,
+  type PendingInvite,
+  type SharedPlaylist
+} from '../utils/sharedPlaylists';
 import {
   addTrackToPlaylist,
   createPlaylist,
@@ -78,6 +86,22 @@ function loadShared(storage: Pick<Storage, 'getItem'>): SharedPlaylist[] {
   }
 }
 
+/**
+ * Personal playlists the account's state took off this device, kept until the shared lists say whether they were
+ * moved: one that was may still hold a track the account never got (INV-COLAB-08).
+ */
+const VANISHED_KEY = 'aurastream_vanished_playlists';
+
+const loadVanished = (storage: Pick<Storage, 'getItem'>): Playlist[] => loadPlaylists({ getItem: () => storage.getItem(VANISHED_KEY) });
+
+function saveVanished(storage: Pick<Storage, 'setItem'>, playlists: Playlist[]): void {
+  try {
+    storage.setItem(VANISHED_KEY, JSON.stringify(playlists));
+  } catch {
+    // full or private storage: nothing can be kept aside
+  }
+}
+
 async function sharedAccount() {
   const config = readSupabaseConfig();
   if (!config) return null;
@@ -110,9 +134,6 @@ export const PlaylistsProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     emitUserDataChanged();
   }, [playlists, storage]);
 
-  // The account's playlists arrived (or changed on another device)
-  useEffect(() => onUserDataApplied(() => setPlaylists(loadPlaylists(storage))), [storage]);
-
   // ------------------------------------------------------------- shared with one more person (COLAB-3)
   const [sharedLists, setSharedLists] = useState<SharedPlaylist[]>(() => loadShared(storage));
   const [invites, setInvites] = useState<PendingInvite[]>([]);
@@ -129,26 +150,45 @@ export const PlaylistsProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       setSharing('off');
       return false;
     }
+    // Another account signed in meanwhile: what it reads is not this one's to keep
+    if (account.user.id !== userId) return false;
     try {
+      // Before the read: only these are sure to have left before what it answers
+      const before = loadVanished(storage).map((p) => p.id);
       const { lists, invites: pending } = await account.remote.fetchShared();
-      // A moved playlist that another device of the account put back: keep what it added, drop the copy (INV-COLAB-08)
+      // A moved playlist this device (or another of the account) still had: keep what it added, drop the copy (INV-COLAB-08)
       const call = createRestCaller(account.config, account.getUser);
-      for (const copy of movedCopies(playlistsRef.current, lists, account.user.id)) {
+      for (const { id } of movedCopies(mergeCopies(loadVanished(storage), playlistsRef.current), lists, userId)) {
+        const vanished = loadVanished(storage).some((p) => p.id === id);
         // Without a pending change and without the row in the account, the account sync removes it by itself
-        if (!readSyncFlag(storage)) {
-          const rows = (await (await call(`/playlists?select=id&id=eq.${encodeURIComponent(copy.id)}`)).json()) as unknown[];
+        if (!vanished && !readSyncFlag(storage)) {
+          const rows = (await (await call(`/playlists?select=id&id=eq.${encodeURIComponent(id)}`)).json()) as unknown[];
           if (rows.length === 0) continue;
         }
-        const list = lists.find((l) => l.id === copy.id)!;
+        const list = lists.find((l) => l.id === id)!;
+        let added: Track[];
         try {
-          await account.remote.addTracks(copy.id, copy.missing, list.trackIds.length);
+          added = await account.remote.adopt(id, list.trackIds, () =>
+            mergeCopies(loadVanished(storage), playlistsRef.current)
+              .filter((p) => p.id === id)
+              .flatMap((p) => p.tracks)
+          );
         } catch {
-          continue; // the personal copy stays until what it has is in the shared list
+          continue; // the copy stays until what it has is in the shared list
         }
-        list.tracks = [...list.tracks, ...copy.missing];
-        list.trackIds = [...list.trackIds, ...copy.missing.map((t) => t.id)];
-        setPlaylists((current) => deletePlaylist(current, copy.id));
+        list.tracks = [...list.tracks, ...added];
+        list.trackIds = [...list.trackIds, ...added.map((t) => t.id)];
+        saveVanished(storage, loadVanished(storage).filter((p) => p.id !== id));
+        setPlaylists((current) => {
+          const there = new Set(list.trackIds);
+          const unsent = current.some((p) => p.id === id && p.tracks.some((t) => !there.has(t.id)));
+          return unsent || !current.some((p) => p.id === id) ? current : deletePlaylist(current, id);
+        });
       }
+      // The others that left were deleted, not moved
+      const moved = new Set(lists.filter((l) => l.ownerId === userId && wasInvited(l)).map((l) => l.id));
+      saveVanished(storage, loadVanished(storage).filter((p) => moved.has(p.id) || !before.includes(p.id)));
+      if ((await account.getUser())?.id !== userId) return false;
       setSharedLists(lists);
       setInvites(pending);
       setSharing('ready');
@@ -184,6 +224,23 @@ export const PlaylistsProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     };
   }, [refreshShared]);
 
+  // The account's playlists arrived (or changed on another device). A refused push ends here too, with a track the
+  // account never got: what leaves the device is kept aside before the new state takes its place (INV-COLAB-08)
+  useEffect(
+    () =>
+      onUserDataApplied(() => {
+        const loaded = loadPlaylists(storage);
+        const kept = new Set(loaded.map((p) => p.id));
+        const gone = userId && readSupabaseConfig() ? playlistsRef.current.filter((p) => !kept.has(p.id)) : [];
+        setPlaylists(loaded);
+        if (gone.length === 0) return;
+        saveVanished(storage, mergeCopies(loadVanished(storage), gone));
+        playlistsRef.current = loaded;
+        void refreshShared();
+      }),
+    [storage, userId, refreshShared]
+  );
+
   const act = useCallback(
     async (action: (account: NonNullable<Awaited<ReturnType<typeof sharedAccount>>>) => Promise<string | null | void>): Promise<string | null> => {
       if (typeof navigator !== 'undefined' && navigator.onLine === false) return OFFLINE_MESSAGE;
@@ -207,10 +264,10 @@ export const PlaylistsProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     (playlistId: string, personId: string) =>
       act(async ({ remote }) => {
         const personal = playlistsRef.current.find((p) => p.id === playlistId);
-        if (personal) await remote.moveAndInvite(personal, personId, !readSyncFlag(storage));
+        if (personal) await remote.moveAndInvite(personal, personId);
         else await remote.invite(playlistId, personId);
       }),
-    [act, storage]
+    [act]
   );
 
   const respondInvite = useCallback(
@@ -229,8 +286,9 @@ export const PlaylistsProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const shared = useMemo(() => {
     const personal = new Set(playlists.map((p) => p.id));
-    return sharedLists.filter((l) => !personal.has(l.id));
-  }, [sharedLists, playlists]);
+    // A list of one's own that never got to the invite is what a move cut off by the network left behind
+    return sharedLists.filter((l) => !personal.has(l.id) && !(l.ownerId === userId && !wasInvited(l)));
+  }, [sharedLists, playlists, userId]);
 
   const createNew = useCallback(
     (name: string, firstTrack?: Track): string | null => {

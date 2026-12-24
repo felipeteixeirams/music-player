@@ -4,13 +4,16 @@ import test from 'node:test';
 import {
   collaborativeCount,
   inviteProblem,
+  mergeCopies,
   movedCopies,
+  safePlaylistName,
   partnerLabel,
   sanitizeSharedTrack,
   safePerson,
   wasInvited,
   type SharedPlaylist
 } from '../src/utils/sharedPlaylists';
+import { noticeBody } from '../src/utils/notifications';
 import { createSharedRemote } from '../src/utils/sharedPlaylistsRemote';
 import { RemoteError } from '../src/utils/supabaseRest';
 import type { Track } from '../src/types/music';
@@ -126,18 +129,18 @@ test('COLAB-3 AC8 INV-COLAB-08: a cópia pessoal de uma lista já convidada é r
 
 test('COLAB-3 AC4 AC8: mover cria a lista, grava as faixas em ordem e só então convida', async () => {
   const { calls, remote } = fake({});
-  await remote.moveAndInvite(personal, ANA, false);
-  assert.deepEqual(calls.map((c) => c.key), ['POST /shared_playlists', 'POST /shared_playlist_tracks', 'POST /rpc/invite_to_playlist']);
-  assert.deepEqual(calls[0].body, [{ id: LIST, owner_id: ME, name: 'Treino' }]);
-  assert.deepEqual((calls[1].body as { track_id: string; position: number }[]).map((r) => [r.track_id, r.position]), [['deezer-1', 0], ['deezer-2', 1]]);
-  assert.deepEqual(calls[2].body, { p_playlist: LIST, p_to: ANA });
+  await remote.moveAndInvite(personal, ANA);
+  assert.deepEqual(calls.map((c) => c.key), ['GET /playlist_tracks', 'POST /shared_playlists', 'POST /shared_playlist_tracks', 'POST /rpc/invite_to_playlist']);
+  assert.deepEqual(calls[1].body, [{ id: LIST, owner_id: ME, name: 'Treino' }]);
+  assert.deepEqual((calls[2].body as { track_id: string; position: number }[]).map((r) => [r.track_id, r.position]), [['deezer-1', 0], ['deezer-2', 1]]);
+  assert.deepEqual(calls[3].body, { p_playlist: LIST, p_to: ANA });
 });
 
-test('COLAB-3 AC8 INV-COLAB-08: faixas que só estão na conta entram na mudança', async () => {
+test('COLAB-3 AC8 INV-COLAB-08 R-2: faixas que só estão na conta entram na mudança, mesmo com pendência de outra coisa no aparelho', async () => {
   const { calls, remote } = fake({
     'GET /playlist_tracks': () => new Response(JSON.stringify([{ track: track(1) }, { track: track(3) }]), { status: 200 })
   });
-  await remote.moveAndInvite(personal, ANA, true);
+  await remote.moveAndInvite(personal, ANA);
   const rows = calls.find((c) => c.key === 'POST /shared_playlist_tracks')!.body as { track_id: string }[];
   assert.deepEqual(rows.map((r) => r.track_id), ['deezer-1', 'deezer-2', 'deezer-3']);
 });
@@ -147,7 +150,7 @@ test('COLAB-3 AC3 AC8: convite recusado pelo banco desfaz a lista criada, e a pe
     'POST /rpc/invite_to_playlist': refused('CL002'),
     'GET /shared_playlists': () => new Response(JSON.stringify([{ status: 'solo' }]), { status: 200 })
   });
-  await assert.rejects(remote.moveAndInvite(personal, ANA, false), RemoteError);
+  await assert.rejects(remote.moveAndInvite(personal, ANA), RemoteError);
   assert.equal(calls.at(-1)!.key, 'POST /rpc/delete_shared_playlist');
 });
 
@@ -170,4 +173,62 @@ test('COLAB-3 AC5 AC6: aceitar, recusar e cancelar chamam as funções do banco 
   assert.equal(await remote.cancel(LIST), 'cancelled');
   assert.deepEqual(calls[0].body, { p_playlist: LIST, p_accept: true });
   assert.deepEqual(calls[1].body, { p_playlist: LIST });
+});
+
+test('COLAB-3 AC8 INV-COLAB-08 R-2: antes de apagar a cópia, o que só está na conta vai para a lista compartilhada', async () => {
+  const { calls, remote } = fake({
+    'GET /playlist_tracks': () => new Response(JSON.stringify([{ track: track(1) }, { track: track(3) }]), { status: 200 })
+  });
+  const added = await remote.adopt(LIST, ['deezer-1'], () => personal.tracks);
+  assert.deepEqual(added.map((t) => t.id), ['deezer-2', 'deezer-3']);
+  const rows = calls.find((c) => c.key === 'POST /shared_playlist_tracks')!.body as { track_id: string; position: number }[];
+  assert.deepEqual(rows.map((r) => [r.track_id, r.position]), [['deezer-2', 1], ['deezer-3', 2]]);
+});
+
+test('COLAB-3 AC8 INV-COLAB-08 R-2: a faixa posta na cópia durante o envio também é enviada antes de apagar', async () => {
+  let local = [track(1)];
+  const { calls, remote } = fake({
+    'POST /shared_playlist_tracks': () => {
+      local = [track(1), track(4)];
+      return new Response(null, { status: 201 });
+    }
+  });
+  const added = await remote.adopt(LIST, [], () => local);
+  assert.deepEqual(added.map((t) => t.id), ['deezer-1', 'deezer-4']);
+  assert.equal(calls.filter((c) => c.key === 'POST /shared_playlist_tracks').length, 2);
+});
+
+test('COLAB-3 AC8 INV-COLAB-08 R-1: as faixas de cópias que saíram do aparelho se somam, sem repetir', () => {
+  const merged = mergeCopies([personal], [{ ...personal, tracks: [track(2), track(3)] }]);
+  assert.equal(merged.length, 1);
+  assert.deepEqual(merged[0].tracks.map((t) => t.id), ['deezer-1', 'deezer-2', 'deezer-3']);
+});
+
+test('COLAB-3 AC3 AC8: o teto do banco (P0001) tem mensagem própria, de faixas e de listas', () => {
+  const error = (message: string) => new RemoteError('x', 400, JSON.stringify({ code: 'P0001', message }));
+  assert.match(inviteProblem(error('limite de 500 faixas por playlist')), /500 faixas/);
+  assert.match(inviteProblem(error('limite de 100 playlists compartilhadas por usuário')), /100 playlists compartilhadas/);
+});
+
+test('COLAB-3 INV-COLAB-09: capa e prévia de outra pessoa só dos CDNs do catálogo (ou embutidas)', () => {
+  const clean = (coverUrl: string, previewUrl: string) => sanitizeSharedTrack({ ...track(1), coverUrl, sources: { localUrl: '', previewUrl } })!;
+  const bad = clean('https://evil.example/c.jpg', 'https://dzcdn.net.evil.example/a.mp3');
+  assert.equal(bad.coverUrl, '');
+  assert.equal(bad.sources.previewUrl, undefined);
+  const good = clean('https://is1-ssl.mzstatic.com/c.jpg', 'https://audio-ssl.itunes.apple.com/a.m4a');
+  assert.equal(good.coverUrl, 'https://is1-ssl.mzstatic.com/c.jpg');
+  assert.equal(good.sources.previewUrl, 'https://audio-ssl.itunes.apple.com/a.m4a');
+  assert.equal(clean('data:image/gif;base64,AA', 'https://cdnt-preview.dzcdn.net/a.mp3').coverUrl, 'data:image/gif;base64,AA');
+});
+
+test('COLAB-3 INV-COLAB-09: nome de playlist de outra pessoa com caractere invisível ou de direção não é mostrado', () => {
+  assert.equal(safePlaylistName('Treino \u202Eodnis'), 'Playlist');
+  assert.equal(safePlaylistName('\u200B'), 'Playlist');
+  assert.equal(safePlaylistName('a'.repeat(50)), 'a'.repeat(50));
+  assert.equal(safePlaylistName('  Treino  pesado '), 'Treino pesado');
+});
+
+test('COLAB-3 INV-COLAB-09: o texto do aviso, que traz o nome escrito por outra pessoa, perde os controles de direção', () => {
+  const notice = { id: '1', kind: 'colab_invite', createdAt: T0, readAt: null, payload: { body: 'Ana convidou você para "\u202EonierT\u200B".' } };
+  assert.equal(noticeBody(notice), 'Ana convidou você para "onierT".');
 });

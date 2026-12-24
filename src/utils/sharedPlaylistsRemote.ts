@@ -7,6 +7,7 @@ import {
   errorCode,
   safeName,
   safePerson,
+  safePlaylistName,
   sanitizeSharedTrack,
   sharedName,
   wasInvited,
@@ -80,13 +81,35 @@ export function createSharedRemote(
   return {
     addTracks,
 
+    /**
+     * Sends to the shared list everything the personal copy still has, in the account and on the device, before the
+     * copy goes (INV-COLAB-08). The device is read again after each send: a track put in meanwhile goes too. When
+     * this resolves, what `local` answers is all there.
+     */
+    async adopt(playlistId: string, there: string[], local: () => Track[]): Promise<Track[]> {
+      const sent = new Set(there);
+      const account = await accountTracks(playlistId);
+      const added: Track[] = [];
+      for (;;) {
+        const missing: Track[] = [];
+        for (const t of [...local(), ...account]) {
+          if (sent.has(t.id)) continue;
+          sent.add(t.id);
+          missing.push(t);
+        }
+        if (missing.length === 0) return added;
+        await addTracks(playlistId, missing, there.length + added.length);
+        added.push(...missing);
+      }
+    },
+
     /** The invites (which also undoes the expired ones) and then the lists the person can read. */
     async fetchShared(): Promise<{ lists: SharedPlaylist[]; invites: PendingInvite[] }> {
       const me = await userId();
       const inviteRows = (await rpc('pending_invites')) as InviteRow[];
       const invites = (Array.isArray(inviteRows) ? inviteRows : []).map((r) => ({
         playlistId: r.playlist_id,
-        name: String(r.name),
+        name: r.owner_id === me ? sharedName(String(r.name)) : safePlaylistName(r.name),
         trackCount: Number(r.track_count) || 0,
         ownerId: r.owner_id,
         ownerName: safeName(r.owner_name),
@@ -125,7 +148,7 @@ export function createSharedRemote(
           ownerId: r.owner_id,
           guestId: r.guest_id,
           status: r.status,
-          name: sharedName(String(r.name)),
+          name: r.owner_id === me ? sharedName(String(r.name)) : safePlaylistName(r.name),
           createdAt: r.created_at,
           updatedAt: r.updated_at,
           tracks: mine.map((t) => sanitizeSharedTrack(t.track)).filter((t): t is Track => t !== null),
@@ -153,14 +176,12 @@ export function createSharedRemote(
      * Turns a personal playlist into a shared one with the same id and invites (L10). The personal one is not touched
      * here: the caller removes it only when this resolves, so a refusal or a lost network loses nothing.
      */
-    async moveAndInvite(playlist: Playlist, to: string, withAccountTracks: boolean): Promise<void> {
+    async moveAndInvite(playlist: Playlist, to: string): Promise<void> {
       const me = await userId();
       const id = playlist.id;
-      let tracks = playlist.tracks;
-      if (withAccountTracks) {
-        const known = new Set(tracks.map((t) => t.id));
-        tracks = [...tracks, ...(await accountTracks(id)).filter((t) => !known.has(t.id))];
-      }
+      // Always read: a change pending on the device can be about anything else (INV-COLAB-08)
+      const known = new Set(playlist.tracks.map((t) => t.id));
+      const tracks = [...playlist.tracks, ...(await accountTracks(id)).filter((t) => !known.has(t.id))];
 
       let created = false;
       try {

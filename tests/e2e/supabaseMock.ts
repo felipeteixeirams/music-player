@@ -379,7 +379,7 @@ function handleRest(
   }
   if (method === 'POST') {
     for (const row of body as Row[]) {
-      if (table === 'playlist_tracks' && !store.playlists.has(String(row.playlist_id))) return { status: 409, body: { msg: 'no playlist' } };
+      if (table === 'playlist_tracks' && !store.playlists.has(String(row.playlist_id))) return { status: 403, body: { code: '42501' } };
       const key = keyOf(row);
       rows.set(key, { created_at: new Date().toISOString(), ...(rows.get(key) ?? {}), ...row });
     }

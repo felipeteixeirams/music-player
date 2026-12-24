@@ -289,6 +289,43 @@ test('COLAB-3 AC8 INV-COLAB-08: outro aparelho da mesma conta, com mudança pend
   await other.context.close();
 });
 
+test('COLAB-3 AC8 INV-COLAB-08 R-1: outro aparelho aberto e sincronizado adiciona uma faixa depois da mudança, e ela não se perde', async ({ page, browser, request }) => {
+  const { user, id } = await ownerWithPlaylist(request);
+  const stamp = user.id.slice(0, 6);
+  await person(request, `Ana ${stamp}`);
+
+  // The second device is open with the playlist in step with the account, and stays open
+  const other = await device(browser, user);
+  await openPlaylists(other.page);
+  await expect(other.page.getByRole('button', { name: /^Treino/ })).toBeVisible();
+  await nav(other.page, 'Início').click();
+  await other.page.waitForTimeout(1500);
+
+  await open(page, user);
+  await openPlaylist(page);
+  await invite(page, `Ana ${stamp}`);
+  await expect.poll(async () => (await state(request, user)).playlists.length).toBe(0);
+
+  // Without reloading: its push carries only the new track, and the account refuses it (the personal row is gone)
+  await other.page.getByRole('button', { name: 'Adicionar Rock Um a uma playlist', exact: true }).click();
+  const save = other.page.getByRole('dialog', { name: 'Salvar em favoritos e playlists' });
+  await save.getByRole('button', { name: /Treino/ }).click();
+  await save.getByRole('button', { name: 'Pronto' }).click();
+
+  await expect
+    .poll(async () => {
+      const s = await state(request, user);
+      return [s.playlists.length, s.shared.find((l) => l.id === id)?.tracks.length];
+    })
+    .toEqual([0, 3]);
+  await openPlaylists(other.page);
+  const row = other.page.getByRole('button', { name: /^Treino/ });
+  await expect(row).toHaveCount(1);
+  await row.click();
+  await expect(other.page.getByText('Rock Um').first()).toBeVisible();
+  await other.context.close();
+});
+
 test('COLAB-3: sem a migração no banco, a opção de colaborar some e a playlist pessoal segue', async ({ page, request }) => {
   const { user } = await ownerWithPlaylist(request);
   await stubApi(page, { user });
