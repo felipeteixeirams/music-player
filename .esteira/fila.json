@@ -207,8 +207,8 @@
   {
    "id": "LAYOUT-1",
    "titulo": "Menus e folhas que quebram o uso",
-   "fase": "pronto",
-   "faseDesde": "2026-12-24T08:15",
+   "fase": "entregue",
+   "faseDesde": "2026-12-24T08:31",
    "risco": "normal",
    "arquivos": [
     "src/index.css",
@@ -224,9 +224,20 @@
    "spec": "docs/specs/current/layout-fixes.spec.md",
    "dep": null,
    "obs": "",
-   "resultado": null,
+   "resultado": {
+    "passou": true,
+    "o_que": "Menu de faixa, diálogo de apagar, menu do artista e folha Criar com IA corrigidos",
+    "evidencia": "fc93f44: npm test 0 falhas, layout e2e passando, revisao aprovada",
+    "naoExercitado": [
+     "iPhone e app instalado",
+     "temas azul e ferro",
+     "contraste dos botoes de destaque"
+    ]
+   },
    "frente": "Layout",
-   "validar": true
+   "validar": true,
+   "rodadasCorrecao": 1,
+   "validacao": "pendente"
   },
   {
    "id": "LAYOUT-2",
