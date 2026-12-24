@@ -1,6 +1,6 @@
 # Especificação: playlists colaborativas (esboço revisado)
 
-Status: **decidida em 2026-12-23, pronta para implementar em etapas; nada implementado ainda** (além da caixa de avisos, fase 0). Primeira versão em 2026-11-02; **revisada no mesmo dia com as decisões do usuário** (seção abaixo). Pertence ao master [Contas e dados](../../masters/accounts-and-data.md). Rótulos de evidência: 🔎 lido no código deste repositório; 📖 fonte externa; 💭 hipótese ou estimativa minha, não medida.
+Status: **decidida em 2026-12-23, implementação em etapas**: feitos a caixa de avisos (fase 0) e o banco (COLAB-1, 2026-12-24, migração `0008` ainda por aplicar no Supabase); sem interface. Primeira versão em 2026-11-02; **revisada no mesmo dia com as decisões do usuário** (seção abaixo). Pertence ao master [Contas e dados](../../masters/accounts-and-data.md). Rótulos de evidência: 🔎 lido no código deste repositório; 📖 fonte externa; 💭 hipótese ou estimativa minha, não medida.
 
 ## Objetivo
 
@@ -47,6 +47,17 @@ A fila da esteira é local; esta seção é a cópia durável dos cartões. Todo
 - **AC6** WHEN o vínculo mudar (os eventos da L7) THEN o sistema SHALL gravar o aviso à outra pessoa por `notify_user`, com título e texto em português e sem e-mail.
 - **AC7** O sistema SHALL limitar a 500 faixas por playlist e forçar `added_by` à pessoa que grava; as duas inserem, movem e apagam quando ativa; só a dona renomeia e exclui.
 - **AC8** IF a migração não estiver aplicada THEN o sistema SHALL seguir funcionando e `/api/health?deep=1` SHALL avisar com o id `migrations-shared-playlists`.
+
+**Como ficou (2026-12-24; onde o esboço em "Banco" divergir, vale o arquivo `supabase/migrations/0008_shared_playlists.sql`):**
+
+- Estado `solo` (sem convidada) além de `pending` e `active`: é o "só da dona" da L2. A lista continua nas tabelas compartilhadas; o app a cria (`id`, `owner_id`, `name`), renomeia e mexe nas faixas sob RLS, e até 100 por pessoa (o teto das pessoais).
+- Funções: `invite_to_playlist(p_playlist, p_to)`, `respond_to_invite(p_playlist, p_accept)` (devolve `accepted`, `declined` ou `expired`), `cancel_invite(p_playlist)` (`cancelled` ou `expired`), `remove_guest`, `leave_playlist`, `delete_shared_playlist` e `pending_invites()`, que é a consulta do convite (desfaz os vencidos antes de responder; a convidada pendente vê por ela o nome e o número de faixas). Ler as tabelas direto não desfaz convite vencido.
+- Erros (SQLSTATE): `CL001` limite de 10, `CL002` 10 convites no dia (dia de São Paulo; cancelar não devolve), `CL003` já há convite ou convidada, `CL004` não encontrada para quem chama, `CL005` pessoa inválida, `P0001` 500 faixas ou 100 listas.
+- Avisos (`colab_invite`, `colab_accepted`, `colab_declined`, `colab_cancelled`, `colab_expired`, `colab_removed`, `colab_left`, `colab_deleted`): `payload` com `title`, `body`, `playlistId`, `playlistName`, `trackCount`, `actorId`, `actorName`. No `colab_expired`, `actorId` é a convidada que não respondeu. O aviso de convite não é apagado quando respondido: a tela confere em `pending_invites()` antes de oferecer "Aceitar".
+- `colab_actor_name(p_user)` devolve "Alguém"; a `0009` o substitui com `create or replace`. A exigência de nome e foto (L3) não é conferida pelo banco na `0008`.
+- Limites que protegem o aviso (teto de 2 KB): o nome tem no máximo 60 caracteres contando os espaços, e `colab_notify` corta o nome da playlist (60) e o de quem agiu (40). A faixa é um objeto com `id` não nulo igual a `track_id`.
+- Nos avisos (`user_notifications`), a `0008` deixa `authenticated` só com `select` e `update (read_at)`: a `0007` só revogou de `anon`, e o padrão do Supabase concede tudo (AC2, INV-NOT-02).
+- **Pendência anterior a este cartão, que bloqueia COLAB-3:** desde o commit `e17c32b` o cliente dos avisos lê `/rest/v1/notifications` (a tabela é `user_notifications`) e ignora `payload`; `npm run lint` e `tests/notifications.test.ts` falham por isso.
 
 ### COLAB-2: perfil com nome e foto (migração `0009`)
 
@@ -306,7 +317,7 @@ Cada linha tem a **recomendação** que eu adotaria se o usuário concordar. "De
 
 ## Testes e invariantes propostos
 
-Ids provisórios: viram `INV-…` no master [Contas e dados](../../masters/accounts-and-data.md) quando houver implementação.
+Ids provisórios: viram `INV-…` no master [Contas e dados](../../masters/accounts-and-data.md) quando houver implementação. Já definidos lá (COLAB-1): `INV-COLAB-01`, `INV-COLAB-06` (parte do banco) e `INV-COLAB-07` (faixas), com testes em `tests/db/schema.test.ts`.
 
 - `INV-COLAB-01` (banco, PGlite com 3 usuários): só dona e convidada ativa leem a lista e as faixas; um terceiro não lê nada; a convidada pendente não lê as faixas; o limite de 10 vale conforme a L1; ninguém grava convite ou aviso direto.
 - `INV-COLAB-02` (unitário): a posição fracionária mantém a ordem sob inserções e movimentos concorrentes e converge com o desempate.
