@@ -55,6 +55,8 @@ A fila da esteira é local; esta seção é a cópia durável dos cartões. Todo
 - Erros (SQLSTATE): `CL001` limite de 10, `CL002` 10 convites no dia (dia de São Paulo; cancelar não devolve), `CL003` já há convite ou convidada, `CL004` não encontrada para quem chama, `CL005` pessoa inválida, `P0001` 500 faixas ou 100 listas.
 - Avisos (`colab_invite`, `colab_accepted`, `colab_declined`, `colab_cancelled`, `colab_expired`, `colab_removed`, `colab_left`, `colab_deleted`): `payload` com `title`, `body`, `playlistId`, `playlistName`, `trackCount`, `actorId`, `actorName`. No `colab_expired`, `actorId` é a convidada que não respondeu. O aviso de convite não é apagado quando respondido: a tela confere em `pending_invites()` antes de oferecer "Aceitar".
 - `colab_actor_name(p_user)` devolve "Alguém"; a `0009` o substitui com `create or replace`. A exigência de nome e foto (L3) não é conferida pelo banco na `0008`.
+- Limites que protegem o aviso (teto de 2 KB): o nome tem no máximo 60 caracteres contando os espaços, e `colab_notify` corta o nome da playlist (60) e o de quem agiu (40). A faixa é um objeto com `id` não nulo igual a `track_id`.
+- Nos avisos (`user_notifications`), a `0008` deixa `authenticated` só com `select` e `update (read_at)`: a `0007` só revogou de `anon`, e o padrão do Supabase concede tudo (AC2, INV-NOT-02).
 - **Pendência anterior a este cartão, que bloqueia COLAB-3:** desde o commit `e17c32b` o cliente dos avisos lê `/rest/v1/notifications` (a tabela é `user_notifications`) e ignora `payload`; `npm run lint` e `tests/notifications.test.ts` falham por isso.
 
 ### COLAB-2: perfil com nome e foto (migração `0009`)

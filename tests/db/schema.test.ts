@@ -759,3 +759,85 @@ test('COLAB-1 AC1: conta apagada: a convidada sai e a lista volta à dona; a don
     await db.exec(`delete from auth.users where id = '${gone}'`);
     assert.equal(await stateOf(theirs), undefined);
   }));
+
+test('COLAB-1 S-1/R-1 INV-COLAB-06: nome com enchimento de espaços (ou mais de 60 caracteres) é recusado ao criar e ao renomear', () =>
+  colab(async () => {
+    const padded = `a${' '.repeat(5000)}`;
+    for (const name of [padded, ' '.repeat(5000) + 'a', 'a'.repeat(61), `${'a'.repeat(60)} `, '   ']) {
+      await rejects(newShared(USER_A, PL, name), /check/);
+    }
+    await newShared(USER_A, PL, 'a'.repeat(60));
+    await rejects(act(USER_A, `update public.shared_playlists set name = $1`, [padded]), /check/);
+    await rejects(act(USER_A, `update public.shared_playlists set name = $1`, ['a'.repeat(61)]), /check/);
+  }));
+
+test('COLAB-1 S-1/R-1 INV-COLAB-06: com nome de 60 emojis dá para recusar, sair, expirar, cancelar, remover e excluir', () =>
+  colab(async () => {
+    await newShared(USER_A, PL, '😀'.repeat(60));
+    await invite(USER_A, USER_B);
+    assert.equal(await respond(USER_B, false), 'declined');
+    await invite(USER_A, USER_B);
+    await respond(USER_B, true);
+    await act(USER_B, 'select public.leave_playlist($1)', [PL]);
+    await invite(USER_A, USER_B);
+    await age(31);
+    await act(USER_B, 'select * from public.pending_invites()');
+    assert.deepEqual(await stateOf(), { status: 'solo', guest_id: null });
+    await invite(USER_A, USER_B);
+    await act(USER_A, 'select public.cancel_invite($1)', [PL]);
+    await invite(USER_A, USER_B);
+    await respond(USER_B, true);
+    await act(USER_A, 'select public.remove_guest($1)', [PL]);
+    await invite(USER_A, USER_B);
+    await act(USER_A, 'select public.delete_shared_playlist($1)', [PL]);
+    assert.equal(await stateOf(), undefined);
+  }));
+
+test('COLAB-1 S-1/R-1 INV-COLAB-06: o texto do aviso é sempre limitado, mesmo com nome de pessoa ou de lista enorme', () =>
+  colab(async () => {
+    await db.exec(`create or replace function public.colab_actor_name(p_user uuid) returns text language sql stable as $$ select repeat('😀', 3000) $$`);
+    try {
+      await db.query(`select public.colab_notify($1, $2, 'colab_expired', $3, repeat('😀', 3000))`, [USER_A, USER_B, PL]);
+      const { payload } = (await notices())[0];
+      assert.equal([...String(payload.actorName)].length, 40);
+      assert.equal([...String(payload.playlistName)].length, 60);
+      assert.ok([...String(payload.body)].length <= 200);
+    } finally {
+      await db.exec(`create or replace function public.colab_actor_name(p_user uuid) returns text language sql stable as $$ select 'Alguém'::text $$`);
+    }
+  }));
+
+test('COLAB-1 INV-COLAB-07: a faixa precisa ser um objeto com id não nulo igual ao track_id', () =>
+  colab(async () => {
+    await newShared(USER_A);
+    for (const value of ['{}', '{"id":null}', '{"title":"x"}', '[]', '[{"id":"1"}]', '"1"', '1', 'null', '{"id":"2"}']) {
+      await rejects(
+        act(USER_A, `insert into public.shared_playlist_tracks (playlist_id, track_id, track, position) values ($1, '1', $2::jsonb, 1)`, [PL, value]),
+        /check/
+      );
+    }
+    await addTrack(USER_A, '1');
+  }));
+
+test('COLAB-1 AC2 INV-NOT-02: a 0008 tira de authenticated o que o grant padrão do Supabase dá nos avisos', async () => {
+  // Supabase grants everything on new public tables to authenticated; 0007 only revoked from anon
+  await db.exec('grant all on public.user_notifications to authenticated');
+  await db.exec(readFileSync('supabase/migrations/0008_shared_playlists.sql', 'utf8'));
+  await db.exec(`insert into public.user_notifications (user_id, kind, payload) values ('${USER_A}', 'colab_invite', '{"title":"Oi"}')`);
+  try {
+    for (const sql of [
+      `update public.user_notifications set payload = '{"title":"Falso"}'`,
+      `update public.user_notifications set kind = 'trocado'`,
+      `delete from public.user_notifications`,
+      `insert into public.user_notifications (user_id, kind) values ('${USER_A}', 'colab_invite')`,
+      `truncate public.user_notifications`
+    ]) {
+      await rejects(as('authenticated', USER_A, (q) => q.query(sql)), /permission denied/);
+    }
+    const read = await as('authenticated', USER_A, (q) => q.query('update public.user_notifications set read_at = now()'));
+    assert.equal(read.affectedRows, 1);
+    assert.equal((await as('authenticated', USER_A, (q) => q.query('select 1 from public.user_notifications'))).rows.length, 1);
+  } finally {
+    await db.exec('delete from public.user_notifications');
+  }
+});

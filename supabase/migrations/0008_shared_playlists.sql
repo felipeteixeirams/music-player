@@ -18,7 +18,8 @@ create table if not exists public.shared_playlists (
   owner_id   uuid not null references auth.users (id) on delete cascade,
   guest_id   uuid references auth.users (id) on delete set null,
   status     text not null default 'solo' check (status in ('solo', 'pending', 'active')),
-  name       text not null check (char_length(btrim(name)) between 1 and 60),
+  -- O limite vale para o texto bruto (com os espaços): o nome vai para o aviso, que tem teto de 2 KB (INV-COLAB-06)
+  name       text not null check (char_length(name) <= 60 and char_length(btrim(name)) >= 1),
   invited_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
@@ -32,7 +33,9 @@ create index if not exists shared_playlists_guest_idx on public.shared_playlists
 create table if not exists public.shared_playlist_tracks (
   playlist_id uuid not null references public.shared_playlists (id) on delete cascade,
   track_id    text not null check (char_length(track_id) between 1 and 64),
-  track       jsonb not null check (pg_column_size(track) <= 8192 and (track ->> 'id') = track_id),
+  -- "is not distinct from": sem id (ou id null) a comparação com "=" daria NULL, que o check aceita
+  track       jsonb not null check (pg_column_size(track) <= 8192 and jsonb_typeof(track) = 'object'
+                                    and (track ->> 'id') is not distinct from track_id),
   -- Fracionária; a ordem desempata por added_at e track_id. O `<` também recusa NaN
   position    double precision not null check (position > '-Infinity' and position < 'Infinity'),
   added_by    uuid references auth.users (id) on delete set null,
@@ -85,6 +88,11 @@ grant select, insert (id, owner_id, name), update (name) on public.shared_playli
 grant select, delete, insert (playlist_id, track_id, track, position, added_by), update (position)
   on public.shared_playlist_tracks to authenticated;
 grant all on public.shared_playlists, public.shared_playlist_tracks, public.shared_invite_usage to service_role;
+
+-- A 0007 só revogou de anon, e o padrão do Supabase dá tudo a authenticated nas tabelas novas: nos avisos a
+-- pessoa só lê e marca como lido (INV-NOT-02)
+revoke all on public.user_notifications from authenticated;
+grant select, update (read_at) on public.user_notifications to authenticated;
 
 -- ----------------------------------------------------------------- gatilhos
 -- Conta apagada: o "on delete set null" da convidada devolve a lista à dona
@@ -170,7 +178,9 @@ create or replace function public.colab_notify(p_to uuid, p_actor uuid, p_kind t
 returns void
 language plpgsql security definer set search_path = public, pg_temp as $$
 declare
+  -- Os dois textos livres são cortados aqui, para o aviso nunca passar dos 2 KB e desfazer a ação (INV-COLAB-06)
   v_who   text := left(public.colab_actor_name(p_actor), 40);
+  v_name  text := left(p_name, 60);
   v_count integer;
   v_title text;
   v_body  text;
@@ -179,32 +189,32 @@ begin
   case p_kind
     when 'colab_invite' then
       v_title := 'Convite para colaborar';
-      v_body := format('%s convidou você para "%s" (%s %s).', v_who, p_name, v_count, case when v_count = 1 then 'faixa' else 'faixas' end);
+      v_body := format('%s convidou você para "%s" (%s %s).', v_who, v_name, v_count, case when v_count = 1 then 'faixa' else 'faixas' end);
     when 'colab_accepted' then
       v_title := 'Convite aceito';
-      v_body := format('%s aceitou o convite para "%s".', v_who, p_name);
+      v_body := format('%s aceitou o convite para "%s".', v_who, v_name);
     when 'colab_declined' then
       v_title := 'Convite recusado';
-      v_body := format('%s recusou o convite para "%s". A playlist continua com você.', v_who, p_name);
+      v_body := format('%s recusou o convite para "%s". A playlist continua com você.', v_who, v_name);
     when 'colab_cancelled' then
       v_title := 'Convite cancelado';
-      v_body := format('%s cancelou o convite para "%s".', v_who, p_name);
+      v_body := format('%s cancelou o convite para "%s".', v_who, v_name);
     when 'colab_expired' then
       v_title := 'Convite expirado';
-      v_body := format('O convite de "%s" para %s expirou sem resposta. A playlist continua com você.', p_name, v_who);
+      v_body := format('O convite de "%s" para %s expirou sem resposta. A playlist continua com você.', v_name, v_who);
     when 'colab_removed' then
       v_title := 'Acesso removido';
-      v_body := format('%s removeu você da playlist "%s".', v_who, p_name);
+      v_body := format('%s removeu você da playlist "%s".', v_who, v_name);
     when 'colab_left' then
       v_title := 'Saída da playlist';
-      v_body := format('%s saiu da playlist "%s". As faixas continuam com você.', v_who, p_name);
+      v_body := format('%s saiu da playlist "%s". As faixas continuam com você.', v_who, v_name);
     when 'colab_deleted' then
       v_title := 'Playlist excluída';
-      v_body := format('%s excluiu a playlist "%s".', v_who, p_name);
+      v_body := format('%s excluiu a playlist "%s".', v_who, v_name);
   end case;
   perform public.notify_user(p_to, p_kind, jsonb_build_object(
     'title', v_title, 'body', v_body,
-    'playlistId', p_playlist, 'playlistName', p_name, 'trackCount', v_count,
+    'playlistId', p_playlist, 'playlistName', v_name, 'trackCount', v_count,
     'actorId', p_actor, 'actorName', v_who
   ));
 end $$;
