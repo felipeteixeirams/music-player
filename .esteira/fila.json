@@ -77,8 +77,8 @@
   {
    "id": "COLAB-3",
    "titulo": "Convidar, aceitar e recusar",
-   "fase": "decisao",
-   "faseDesde": "2026-12-23T23:44",
+   "fase": "pronto",
+   "faseDesde": "2026-12-24T16:10",
    "risco": "alto",
    "arquivos": [
     "src/components/InviteSheet.tsx",
