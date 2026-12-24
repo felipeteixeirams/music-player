@@ -77,8 +77,8 @@
   {
    "id": "COLAB-3",
    "titulo": "Convidar, aceitar e recusar",
-   "fase": "pronto",
-   "faseDesde": "2026-12-24T16:10",
+   "fase": "entregue",
+   "faseDesde": "2026-12-24T18:56",
    "risco": "alto",
    "arquivos": [
     "src/components/InviteSheet.tsx",
@@ -101,9 +101,22 @@
    ],
    "spec": "docs/specs/current/collaborative-playlists.spec.md",
    "dep": "COLAB-1,COLAB-2",
-   "obs": "",
-   "resultado": null,
-   "frente": "Colaborativa"
+   "obs": "só no branch claude/colab-banco-perfil; não ir à main sem COLAB-4 e 5. Correção 2 tocou userDataSync/userDataRemote (fora da lista do cartão)",
+   "resultado": {
+    "passou": true,
+    "o_que": "Convidar, aceitar e recusar no branch claude/colab-banco-perfil; NÃO está na main. Sem SQL novo.",
+    "evidencia": "48eb385: npm test 557 passam 0 falhas; e2e 205 passam, 1 instável conhecido; check-bundle ok; revisão e segurança aprovadas",
+    "naoExercitado": [
+     "iPhone e app instalado",
+     "Supabase real",
+     "janela de ~1s em que faixa enviada por outro aparelho durante o convite se perde",
+     "faixa removida pode voltar se o app fechar no meio do convite",
+     "faixa removida sem rede em playlist já movida por outro aparelho fica"
+    ]
+   },
+   "frente": "Colaborativa",
+   "rodadasCorrecao": 2,
+   "validacao": "pendente"
   },
   {
    "id": "COLAB-4",
