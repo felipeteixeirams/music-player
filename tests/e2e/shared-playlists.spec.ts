@@ -684,3 +684,57 @@ test('COLAB-4 AC7 INV-COLAB-08: app fechado depois de esvaziar a pessoal, outro 
   expect((await state(request, user)).shared[0].tracks).toEqual(['deezer-2']);
   await again.context.close();
 });
+
+test('COLAB-4 AC7 INV-COLAB-08 R-1: aparelho com pendência sem relação não devolve à pessoal esvaziada a faixa removida da compartilhada', async ({ page, browser, request }) => {
+  const { user } = await ownerWithPlaylist(request);
+  await person(request, `Ana ${user.id.slice(0, 6)}`);
+  // The second device is in step with the account, goes without it and favorites something else
+  const other = await device(browser, user);
+  await openPlaylist(other.page);
+  await expect(other.page.getByText('Segunda Faixa')).toBeVisible();
+  await other.page.waitForTimeout(1500);
+  await other.page.route('**/rest/v1/**', (route) => route.abort());
+  await nav(other.page, 'Início').click();
+  await other.page.getByRole('button', { name: 'Adicionar Rock Um a uma playlist', exact: true }).click();
+  const save = other.page.getByRole('dialog', { name: 'Salvar em favoritos e playlists' });
+  await save.getByRole('button', { name: /curtidas/i }).click();
+  await save.getByRole('button', { name: 'Pronto' }).click();
+
+  await open(page, user);
+  await openPlaylist(page);
+  const id = await inviteAndClose(page, request, user, { method: 'DELETE', path: '/playlist_tracks' });
+  await removeShared(request, user, id, 'deezer-1');
+
+  await other.page.unroute('**/rest/v1/**');
+  await other.page.reload();
+  await expect.poll(async () => (await state(request, user)).playlists.length, { timeout: 15_000 }).toBe(0);
+  await other.page.waitForTimeout(1500);
+  expect((await state(request, user)).shared[0].tracks).toEqual(['deezer-2']);
+  await other.context.close();
+});
+
+test('COLAB-4 AC7 INV-COLAB-08 R-2: convite gravado com a resposta perdida e sem rede para conferir não traz de volta a faixa removida', async ({ page, request }) => {
+  const { user } = await ownerWithPlaylist(request);
+  await person(request, `Ana ${user.id.slice(0, 6)}`);
+  await open(page, user);
+  await openPlaylist(page);
+  let closed = false;
+  await page.route('**/rest/v1/**', async (route) => {
+    if (closed) return route.abort();
+    if (!route.request().url().includes('rpc/invite_to_playlist')) return route.continue();
+    await route.fetch();
+    closed = true;
+    await route.abort();
+  });
+  await invite(page, `Ana ${user.id.slice(0, 6)}`).catch(() => undefined);
+  await expect.poll(() => closed).toBe(true);
+  await page.waitForTimeout(1500);
+  const id = (await state(request, user)).shared[0].id;
+  await removeShared(request, user, id, 'deezer-1');
+
+  await page.unroute('**/rest/v1/**');
+  await page.reload();
+  await expect.poll(async () => (await state(request, user)).playlists.length, { timeout: 15_000 }).toBe(0);
+  await page.waitForTimeout(1500);
+  expect((await state(request, user)).shared[0].tracks).toEqual(['deezer-2']);
+});

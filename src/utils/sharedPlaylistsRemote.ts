@@ -73,6 +73,19 @@ export function createSharedRemote(
   const listRow = async (id: string): Promise<ListRow | undefined> =>
     (await get<ListRow>(`/shared_playlists?select=${COLUMNS}&id=eq.${encodeURIComponent(id)}`))[0];
 
+  /** Creates the list, only the owner's, and answers when it was created (what tells it from one made before). */
+  const createList = async (id: string, ownerId: string, name: string): Promise<string | undefined> => {
+    const response = await call('/shared_playlists', {
+      method: 'POST',
+      body: JSON.stringify([{ id, owner_id: ownerId, name }]),
+      prefer: 'return=representation'
+    });
+    const rows = (await response.json().catch(() => null)) as Partial<ListRow>[] | null;
+    return rows?.[0]?.created_at;
+  };
+  const invitedRow = (row: ListRow) =>
+    wasInvited({ status: row.status, createdAt: row.created_at, updatedAt: row.updated_at });
+
   /**
    * A removal or move that changed no row is no error to the database (RLS just hides the rows). It is a refusal when
    * the person can no longer read the list; otherwise the track had already left it, and there is nothing to say.
@@ -224,13 +237,14 @@ export function createSharedRemote(
      * Turns a personal playlist into a shared one with the same id and invites (L10). The personal one is not touched
      * here: the caller removes it only when this resolves, so a refusal or a lost network loses nothing. `removed`:
      * taken out on the device, though the account may still have them. `written` is told the ids now in the shared list
-     * before the invite is made; they are also what this answers with.
+     * (and when that list was created) before the invite is made; they are also what this answers with. It is told none
+     * only when it is known that no invite was made.
      */
     async moveAndInvite(
       playlist: Playlist,
       to: string,
       removed: ReadonlySet<string> = new Set(),
-      written: (ids: string[]) => void = () => undefined
+      written: (ids: string[], createdAt?: string) => void = () => undefined
     ): Promise<string[]> {
       const me = await userId();
       const id = playlist.id;
@@ -239,12 +253,9 @@ export function createSharedRemote(
       const tracks = [...playlist.tracks, ...(await accountTracks(id)).filter((t) => !known.has(t.id) && !removed.has(t.id))];
 
       let created = false;
+      let createdAt: string | undefined;
       try {
-        await call('/shared_playlists', {
-          method: 'POST',
-          body: JSON.stringify([{ id, owner_id: me, name: sharedName(playlist.name) }]),
-          prefer: 'return=minimal'
-        });
+        createdAt = await createList(id, me, sharedName(playlist.name));
         created = true;
       } catch (error) {
         // Left there by an earlier attempt, or moved by another device
@@ -253,20 +264,29 @@ export function createSharedRemote(
         if (!existing || existing.status !== 'solo') {
           throw new RemoteError('A playlist já tem convite', 400, '{"code":"CL003"}');
         }
-        const invitedBefore = wasInvited({ status: existing.status, createdAt: existing.created_at, updatedAt: existing.updated_at } as SharedPlaylist);
-        if (!invitedBefore) await call(`/shared_playlist_tracks?playlist_id=eq.${encodeURIComponent(id)}`, { method: 'DELETE', prefer: 'return=minimal' });
+        if (invitedRow(existing)) createdAt = existing.created_at;
+        else {
+          // A leftover that never got to the invite is made again, not reused: a device that wrote to it and never
+          // learned how its invite ended must not take this list for the one it wrote (INV-COLAB-08)
+          await rpc('delete_shared_playlist', { p_playlist: id });
+          createdAt = await createList(id, me, sharedName(playlist.name));
+          created = true;
+        }
       }
 
       try {
         await addTracks(id, tracks, 0);
-        written(tracks.map((t) => t.id));
+        written(tracks.map((t) => t.id), createdAt);
         await rpc('invite_to_playlist', { p_playlist: id, p_to: to });
       } catch (error) {
-        // The answer may have been lost after the invite was made: ask before undoing anything
-        const now = await listRow(id).catch(() => null);
-        if (now?.status === 'pending' && errorCode(error) === null) return tracks.map((t) => t.id);
-        if (now?.status === 'solo' && created) await rpc('delete_shared_playlist', { p_playlist: id }).catch(() => undefined);
-        written([]);
+        // The answer may have been lost after the invite was made: ask before undoing anything. null: no answer now either
+        const now = await listRow(id).then((row) => ({ row }), () => null);
+        if (now?.row?.status === 'pending' && errorCode(error) === null) return tracks.map((t) => t.id);
+        if (now?.row?.status === 'solo' && created) await rpc('delete_shared_playlist', { p_playlist: id }).catch(() => undefined);
+        // The record goes only when no invite is certain: the database said no, or the list never got to one. In doubt
+        // it stays, or a track removed from the shared list would come back from the personal one (INV-COLAB-08)
+        const notMade = now ? !now.row || !invitedRow(now.row) : errorCode(error) !== null;
+        if (notMade) written([]);
         throw error;
       }
       return tracks.map((t) => t.id);

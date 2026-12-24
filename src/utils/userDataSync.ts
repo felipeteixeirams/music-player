@@ -258,13 +258,26 @@ export class UserDataSync {
     writeSyncFlag(storage, 'local');
     try {
       // Writing the row of a playlist that was moved by an invite would bring the personal one back, and a track taken
-      // out of it would "go" in silence and stay in the shared list (INV-COLAB-08). A track put in needs no check: the
-      // account refuses it once the row is gone, and `refused` reads the account again
-      const touched = [...new Set([...diff.playlistUpserts.map((p) => p.id), ...diff.playlistTrackRemovals.map((r) => r.playlistId)])];
+      // out of it would "go" in silence and stay in the shared list. Writing again a track the account already had is
+      // checked too: the emptied row may still be there, and would take back one that was removed from the shared list
+      // meanwhile. A track never sent needs no check: the account takes it, for the adoption, or refuses it once the row
+      // is gone, and `refused` reads the account again (INV-COLAB-08)
+      const sentBefore = new Map(target.playlists.map((p) => [p.id, sentTracks(storage, p)]));
+      const touched = [
+        ...new Set([
+          ...diff.playlistUpserts.map((p) => p.id),
+          ...diff.playlistTrackUpserts.filter((t) => sentBefore.get(t.playlistId)?.has(t.track.id)).map((t) => t.playlistId),
+          ...diff.playlistTrackRemovals.map((r) => r.playlistId)
+        ])
+      ];
       const moved = touched.length > 0 ? ((await remote.moved?.(touched)) ?? []) : [];
       if (moved.length > 0) {
         const local = this.read();
-        this.keepUnsent(local.playlists.filter((p) => moved.includes(p.id)));
+        const leaving = local.playlists.filter((p) => moved.includes(p.id));
+        this.keepUnsent(leaving);
+        // A row already emptied by the invite is still in the account: noted, so that the adoption deletes it
+        const emptied = leaving.filter((p) => remoteData.playlists.some((r) => r.id === p.id && r.tracks.length === 0));
+        if (emptied.length > 0) saveUnsent(storage, mergeCopies(loadUnsent(storage), emptied.map((p) => ({ ...p, tracks: [] }))));
         this.apply(without(local, moved));
         return await this.send(without(remoteData, moved), this.read(), retried);
       }

@@ -21,13 +21,15 @@ import {
   sanitizeSharedTrack,
   safePerson,
   wasInvited,
+  writtenIds,
+  saveWritten,
   type SharedPlaylist
 } from '../src/utils/sharedPlaylists';
 import { noticeBody } from '../src/utils/notifications';
 import { createSharedRemote } from '../src/utils/sharedPlaylistsRemote';
 import { RemoteError } from '../src/utils/supabaseRest';
-import { loadDropped, UserDataSync } from '../src/utils/userDataSync';
-import { readSnapshot, writeSnapshot, type UserDataSnapshot } from '../src/utils/userData';
+import { loadDropped, loadUnsent, sentTracks, UserDataSync } from '../src/utils/userDataSync';
+import { readSnapshot, writeSnapshot, writeSyncFlag, type UserDataSnapshot } from '../src/utils/userData';
 import type { Remote } from '../src/utils/userDataRemote';
 import type { Track } from '../src/types/music';
 
@@ -476,4 +478,119 @@ test('COLAB-4 AC3: o aviso da recusa diz o teto de 500 faixas, ou o nome da play
   const cap = new RemoteError('x', 400, JSON.stringify({ code: 'P0001', message: 'limite de 500 faixas por playlist' }));
   assert.match(trackRefusal(cap, 'Treino'), /500 faixas/);
   assert.match(trackRefusal(new RemoteError('x', 403), 'Treino'), /"Treino" não foi aceita e foi descartada/);
+});
+
+/**
+ * The second device of R-1: in step with [1, 2], with a pending favorite (and, if `offline`, a track put in). The first
+ * device invited and closed: the personal row is still in the account, emptied, and 1 was then removed from the shared
+ * list, which has only 2. The adoption is the one the app does, over what the real account sync leaves behind.
+ */
+async function secondDevice(adoptAt: 'depois da sincronização' | 'durante o envio', offline: number[]) {
+  const playlist = (tracks: number[]) => ({ id: LIST, name: 'Treino', createdAt: 1, tracks: tracks.map(track) });
+  const snapshot = (tracks: number[], favorites: number[] = []): UserDataSnapshot => ({
+    favorites: favorites.map(track),
+    playlists: [playlist(tracks)],
+    choices: {},
+    podcasts: []
+  });
+  const storage = memory();
+  writeSnapshot(storage, snapshot([1, 2, ...offline], [9]));
+  storage.setItem('aurastream_sent_playlists', JSON.stringify({ [LIST]: ['deezer-1', 'deezer-2'] }));
+  writeSyncFlag(storage, 'local');
+
+  let account: number[] = [];
+  const shared = ['deezer-2'];
+  const { remote: sharedRemote } = fake({
+    'GET /playlist_tracks': () => new Response(JSON.stringify(account.map((n) => ({ track: track(n) }))), { status: 200 })
+  });
+  const adopt = async () => {
+    const mine = readSnapshot(storage).playlists.find((p) => p.id === LIST);
+    const sent = mine ? sentTracks(storage, mine) : new Set<string>();
+    const added = await sharedRemote.adopt(LIST, [...shared], () => [
+      ...loadUnsent(storage).flatMap((p) => p.tracks),
+      ...readSnapshot(storage).playlists.flatMap((p) => p.tracks.filter((t) => !sent.has(t.id)))
+    ]);
+    shared.push(...added.map((t) => t.id));
+  };
+
+  const pushed: string[] = [];
+  const remote: Remote = {
+    fetchAll: async () => snapshot([]),
+    moved: async (ids) => ids.filter((id) => id === LIST),
+    push: async (diff) => {
+      if (adoptAt === 'durante o envio') await adopt();
+      pushed.push(...diff.playlistTrackUpserts.map((t) => t.track.id));
+      account = [...account, ...diff.playlistTrackUpserts.map((t) => Number(t.track.id.replace('deezer-', '')))];
+    }
+  };
+  const sync = new UserDataSync({ storage, remote, onApplied: () => undefined });
+  sync.start();
+  await sync.idle();
+  const toDelete = loadUnsent(storage).map((p) => p.id);
+  await adopt();
+  return { shared, pushed, toDelete };
+}
+
+for (const when of ['depois da sincronização', 'durante o envio'] as const) {
+  test(`COLAB-4 AC7 INV-COLAB-08 R-1: com pendência sem relação, a faixa removida não volta pela pessoal esvaziada (adoção ${when})`, async () => {
+    const { shared, pushed, toDelete } = await secondDevice(when, []);
+    assert.deepEqual(pushed, []);
+    assert.deepEqual(toDelete, [LIST], 'a linha esvaziada fica marcada para a adoção apagar');
+    assert.deepEqual(shared, ['deezer-2']);
+  });
+
+  test(`COLAB-4 AC7 INV-COLAB-08 R-1: a faixa nova, ainda não enviada, vai para a compartilhada (adoção ${when})`, async () => {
+    const { shared, pushed } = await secondDevice(when, [3]);
+    assert.deepEqual(pushed, []);
+    assert.deepEqual(shared, ['deezer-2', 'deezer-3']);
+  });
+}
+
+/** An invite whose call fails as told, and then the check of the list. Returns what was recorded as written there. */
+async function lostInvite(invite: () => Response, check: () => Response) {
+  const records: string[][] = [];
+  let reads = 0;
+  const { remote } = fake({
+    'POST /rpc/invite_to_playlist': invite,
+    'GET /shared_playlists': () => (reads++, check())
+  });
+  await assert.rejects(remote.moveAndInvite(personal, ANA, new Set(), (ids) => records.push(ids)));
+  return records.at(-1);
+}
+const lost = (): Response => {
+  throw new TypeError('network');
+};
+
+test('COLAB-4 AC7 INV-COLAB-08 R-2: sem saber se o convite foi feito, o registro do que já está na compartilhada fica', async () => {
+  assert.deepEqual(await lostInvite(lost, lost), ['deezer-1', 'deezer-2']);
+});
+
+test('COLAB-4 AC7 INV-COLAB-08 R-2: quando se sabe que o convite não foi feito, o registro é apagado', async () => {
+  const solo = () => new Response(JSON.stringify([{ status: 'solo', created_at: T0, updated_at: T0 }]), { status: 200 });
+  assert.deepEqual(await lostInvite(refused('CL002'), lost), [], 'recusado pelo banco');
+  assert.deepEqual(await lostInvite(lost, solo), [], 'a lista nunca chegou ao convite');
+});
+
+test('COLAB-4 AC7 INV-COLAB-08 R-2: o registro de um convite sem resposta não vale para a lista refeita por outra tentativa', async () => {
+  const storage = memory();
+  // The first attempt wrote its tracks to the list created at T0, and never learned how the invite ended
+  saveWritten(storage, LIST, ['deezer-1', 'deezer-3'], T0);
+  assert.deepEqual(writtenIds(storage, list()), ['deezer-1', 'deezer-3']);
+
+  // It was not made: another device of the account finds the leftover, and invites with what it has
+  const later = '2026-12-24T12:00:00.000Z';
+  let posts = 0;
+  const { calls, remote } = fake({
+    'POST /shared_playlists': () =>
+      posts++ === 0
+        ? new Response(JSON.stringify({ code: '23505' }), { status: 409 })
+        : new Response(JSON.stringify([{ created_at: later }]), { status: 201 }),
+    'GET /shared_playlists': () => new Response(JSON.stringify([{ status: 'solo', created_at: T0, updated_at: T0 }]), { status: 200 })
+  });
+  let createdAt: string | undefined;
+  await remote.moveAndInvite(personal, ANA, new Set(), (_ids, at) => (createdAt = at));
+  assert.deepEqual(calls.map((c) => c.key).filter((k) => k.startsWith('POST /rpc')), ['POST /rpc/delete_shared_playlist', 'POST /rpc/invite_to_playlist']);
+  assert.equal(createdAt, later);
+  // So the first device's track 3, which that list never had from it, still goes there
+  assert.deepEqual(writtenIds(storage, list({ createdAt: later })), []);
 });

@@ -194,6 +194,38 @@ export function inviteProblem(error: unknown): string {
   return REASONS[errorCode(error) ?? ''] ?? 'Não foi possível concluir agora. Tente de novo.';
 }
 
+/** Track ids this device wrote to a shared list while inviting, by playlist id: they are there, and do not go again. */
+const WRITTEN_KEY = 'aurastream_moved_tracks';
+
+/** `createdAt` is of the list they were written to: one made again (another device's attempt) does not have them. */
+type Written = Record<string, { createdAt?: string; ids: string[] }>;
+
+function loadWritten(storage: Pick<KeyValueStorage, 'getItem'>): Written {
+  try {
+    const parsed: unknown = JSON.parse(storage.getItem(WRITTEN_KEY) ?? '{}');
+    return parsed && typeof parsed === 'object' ? (parsed as Written) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function saveWritten(storage: Pick<KeyValueStorage, 'getItem' | 'setItem'>, id: string, ids: string[], createdAt?: string): void {
+  try {
+    const all = loadWritten(storage);
+    if (ids.length > 0) all[id] = { createdAt, ids };
+    else delete all[id];
+    storage.setItem(WRITTEN_KEY, JSON.stringify(all));
+  } catch {
+    // full or private storage: the read right after the invite still takes care of the copy
+  }
+}
+
+export function writtenIds(storage: Pick<KeyValueStorage, 'getItem'>, list: Pick<SharedPlaylist, 'id' | 'createdAt'>): string[] {
+  const record = loadWritten(storage)[list.id];
+  if (!record || (record.createdAt && record.createdAt !== list.createdAt)) return [];
+  return Array.isArray(record.ids) ? record.ids : [];
+}
+
 // ------------------------------------------------------- editing the two of them (COLAB-4)
 
 /** One change of a shared list's tracks, kept on the device until the account takes it (INV-COLAB-03). */

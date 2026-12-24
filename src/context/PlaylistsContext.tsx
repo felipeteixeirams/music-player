@@ -20,9 +20,11 @@ import {
   queueOp,
   sanitizeSharedTrack,
   saveOps,
+  saveWritten,
   trackRefusal,
   UNDO_MS,
   wasInvited,
+  writtenIds,
   type PendingInvite,
   type SharedPlaylist,
   type TrackOp
@@ -94,28 +96,6 @@ export type SharingStatus = 'off' | 'loading' | 'ready' | 'unavailable' | 'error
 
 /** The last lists read from the account, so they are still on screen without network. */
 const SHARED_KEY = 'aurastream_shared_playlists';
-/** Track ids this device wrote to a shared list while inviting, by playlist id: they are there, and do not go again. */
-const WRITTEN_KEY = 'aurastream_moved_tracks';
-
-function loadWritten(storage: Pick<Storage, 'getItem'>): Record<string, string[]> {
-  try {
-    const parsed: unknown = JSON.parse(storage.getItem(WRITTEN_KEY) ?? '{}');
-    return parsed && typeof parsed === 'object' ? (parsed as Record<string, string[]>) : {};
-  } catch {
-    return {};
-  }
-}
-
-function saveWritten(storage: Pick<Storage, 'setItem'>, id: string, ids: string[]): void {
-  try {
-    const all = loadWritten(storage as Storage);
-    if (ids.length > 0) all[id] = ids;
-    else delete all[id];
-    storage.setItem(WRITTEN_KEY, JSON.stringify(all));
-  } catch {
-    // full or private storage: the read right after the invite still takes care of the copy
-  }
-}
 
 function loadShared(storage: Pick<Storage, 'getItem'>): SharedPlaylist[] {
   try {
@@ -253,7 +233,7 @@ export const PlaylistsProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         // Taken once, before the account is read: a track sent from here on is not in it, and still counts as unsent
         const { sent, removed } = sentState(storage, playlistsRef.current, id);
         // What this device wrote there before the invite stays there or was taken out on purpose
-        const skip = new Set([...removed, ...(loadWritten(storage)[id] ?? [])]);
+        const skip = new Set([...removed, ...writtenIds(storage, list)]);
         let added: Track[];
         try {
           added = await account.remote.adopt(
@@ -398,8 +378,8 @@ export const PlaylistsProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       act(async ({ remote }) => {
         const personal = playlistsRef.current.find((p) => p.id === playlistId);
         if (!personal) return remote.invite(playlistId, personId);
-        const written = await remote.moveAndInvite(personal, personId, sentState(storage, [personal], playlistId).removed, (ids) =>
-          saveWritten(storage, playlistId, ids)
+        const written = await remote.moveAndInvite(personal, personId, sentState(storage, [personal], playlistId).removed, (ids, createdAt) =>
+          saveWritten(storage, playlistId, ids, createdAt)
         );
         // The account's copy of what is now in the shared list goes at once (INV-COLAB-08); the read that follows
         // removes the playlist itself

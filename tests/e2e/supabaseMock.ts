@@ -244,13 +244,17 @@ function handleShared(method: string, table: string, params: URLSearchParams, us
       for (const l of shared.values()) if (l.owner_id === userId && matches(l, params)) Object.assign(l, body as Row, { updated_at: stamp() });
       return { status: 204 };
     }
+    const created: Row[] = [];
     for (const row of body as Row[]) {
       if (row.owner_id !== userId) return { status: 403, body: { code: '42501' } };
       if (shared.has(String(row.id))) return { status: 409, body: { code: '23505' } };
       const at = stamp();
-      shared.set(String(row.id), { guest_id: null, status: 'solo', invited_at: null, created_at: at, updated_at: at, ...row });
+      const list = { guest_id: null, status: 'solo', invited_at: null, created_at: at, updated_at: at, ...row };
+      shared.set(String(row.id), list);
+      created.push(list);
     }
-    return { status: 201 };
+    // As with "return=representation": the rows as created
+    return { status: 201, body: created };
   }
   if (method === 'GET') {
     const rows = [...sharedTracks.values()]
