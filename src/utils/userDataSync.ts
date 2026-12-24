@@ -19,6 +19,9 @@ const SENT_KEY = 'aurastream_sent_playlists';
 /** Playlists that left the account with tracks it never got: only those tracks, until they reach the shared list (INV-COLAB-08). */
 const UNSENT_KEY = 'aurastream_unsent_tracks';
 
+/** Tracks taken out on this device of playlists that left the account before the removal was sent, by playlist id. */
+const DROPPED_KEY = 'aurastream_removed_tracks';
+
 /**
  * The tracks of this playlist the account is known to have had. One on the device and not here was never sent; one
  * here and not on the device was taken out and that was not sent either. Without a record (an earlier version of the
@@ -39,6 +42,24 @@ export const loadUnsent = (storage: Pick<KeyValueStorage, 'getItem'>): Playlist[
 export function saveUnsent(storage: Pick<KeyValueStorage, 'setItem'>, playlists: Playlist[]): void {
   try {
     storage.setItem(UNSENT_KEY, JSON.stringify(playlists));
+  } catch {
+    // full or private storage: nothing can be kept aside
+  }
+}
+
+export function loadDropped(storage: Pick<KeyValueStorage, 'getItem'>): Record<string, string[]> {
+  try {
+    const parsed: unknown = JSON.parse(storage.getItem(DROPPED_KEY) ?? '{}');
+    if (!parsed || typeof parsed !== 'object') return {};
+    return Object.fromEntries(Object.entries(parsed).filter(([, ids]) => Array.isArray(ids))) as Record<string, string[]>;
+  } catch {
+    return {};
+  }
+}
+
+export function saveDropped(storage: Pick<KeyValueStorage, 'setItem'>, dropped: Record<string, string[]>): void {
+  try {
+    storage.setItem(DROPPED_KEY, JSON.stringify(dropped));
   } catch {
     // full or private storage: nothing can be kept aside
   }
@@ -175,9 +196,18 @@ export class UserDataSync {
     }
   }
 
-  /** Before these playlists leave the device: what the account never got of them is kept aside (INV-COLAB-08). */
+  /**
+   * Before these playlists leave the device: what the account never got of them is kept aside, tracks put in and
+   * tracks taken out (INV-COLAB-08).
+   */
   private keepUnsent(playlists: Playlist[]): void {
     const { storage } = this.deps;
+    const dropped = loadDropped(storage);
+    for (const p of playlists) {
+      const now = new Set(p.tracks.map((t) => t.id));
+      const removed = [...sentTracks(storage, p)].filter((id) => !now.has(id));
+      if (removed.length > 0) saveDropped(storage, Object.assign(dropped, { [p.id]: [...new Set([...(dropped[p.id] ?? []), ...removed])] }));
+    }
     const unsent = playlists.flatMap((p) => {
       const sent = sentTracks(storage, p);
       const tracks = p.tracks.filter((t) => !sent.has(t.id));
@@ -227,8 +257,11 @@ export class UserDataSync {
     }
     writeSyncFlag(storage, 'local');
     try {
-      // Writing the row of a playlist that was moved by an invite would bring the personal one back
-      const moved = diff.playlistUpserts.length > 0 ? ((await remote.moved?.(diff.playlistUpserts.map((p) => p.id))) ?? []) : [];
+      // Writing the row of a playlist that was moved by an invite would bring the personal one back, and a track taken
+      // out of it would "go" in silence and stay in the shared list (INV-COLAB-08). A track put in needs no check: the
+      // account refuses it once the row is gone, and `refused` reads the account again
+      const touched = [...new Set([...diff.playlistUpserts.map((p) => p.id), ...diff.playlistTrackRemovals.map((r) => r.playlistId)])];
+      const moved = touched.length > 0 ? ((await remote.moved?.(touched)) ?? []) : [];
       if (moved.length > 0) {
         const local = this.read();
         this.keepUnsent(local.playlists.filter((p) => moved.includes(p.id)));

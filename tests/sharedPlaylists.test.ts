@@ -12,6 +12,7 @@ import {
   planMove,
   queueOp,
   saveOps,
+  trackRefusal,
   type TrackOp,
   mergeCopies,
   movedCopies,
@@ -469,4 +470,10 @@ test('COLAB-4 AC7 INV-COLAB-08: remoção ainda não enviada numa playlist já m
   assert.equal(pushes, 0);
   assert.deepEqual(readSnapshot(storage).playlists, []);
   assert.deepEqual(loadDropped(storage), { p: ['deezer-1'] });
+});
+
+test('COLAB-4 AC3: o aviso da recusa diz o teto de 500 faixas, ou o nome da playlist', () => {
+  const cap = new RemoteError('x', 400, JSON.stringify({ code: 'P0001', message: 'limite de 500 faixas por playlist' }));
+  assert.match(trackRefusal(cap, 'Treino'), /500 faixas/);
+  assert.match(trackRefusal(new RemoteError('x', 403), 'Treino'), /"Treino" não foi aceita e foi descartada/);
 });

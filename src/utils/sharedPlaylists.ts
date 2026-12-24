@@ -7,6 +7,7 @@ import type { Track } from '../types/music';
 import { isStoredTrack } from './likedTracks';
 import { isAllowedPhoto, nameProblem, normalizeName, type Profile } from './profile';
 import { cleanName, type Playlist } from './playlists';
+import type { KeyValueStorage } from './scopedStorage';
 import { RemoteError } from './supabaseRest';
 
 export const MAX_COLLABORATIVE = 10;
@@ -30,6 +31,16 @@ export interface SharedPlaylist {
   trackIds: string[];
   /** The other person's display name; null when there is none. */
   otherName: string | null;
+  /** Where each track is and who put it there (COLAB-4). Missing in lists cached by an earlier version. */
+  meta?: Record<string, TrackMeta>;
+  /** Display names of whoever put tracks in the list, other than the person. */
+  names?: Record<string, string>;
+}
+
+export interface TrackMeta {
+  position: number;
+  addedBy: string | null;
+  addedAt: string;
 }
 
 export interface PendingInvite {
@@ -181,4 +192,169 @@ export function inviteProblem(error: unknown): string {
       : 'Você já tem 100 playlists compartilhadas, o máximo.';
   }
   return REASONS[errorCode(error) ?? ''] ?? 'Não foi possível concluir agora. Tente de novo.';
+}
+
+// ------------------------------------------------------- editing the two of them (COLAB-4)
+
+/** One change of a shared list's tracks, kept on the device until the account takes it (INV-COLAB-03). */
+export type TrackOp = { opId: string; playlistId: string; /** A send was attempted: the account may have it. */ tried?: boolean } & (
+  | { kind: 'add'; track: Track; position: number; addedAt: string }
+  | { kind: 'move'; trackId: string; position: number }
+  /** Not sent before `holdUntil` (ms since the epoch): that long the person can undo it. */
+  | { kind: 'remove'; trackId: string; holdUntil: number }
+);
+
+/** How long a removed track can be brought back with "Desfazer". */
+export const UNDO_MS = 6000;
+
+const OPS_KEY = 'aurastream_shared_ops';
+
+export function loadOps(storage: Pick<KeyValueStorage, 'getItem'>): TrackOp[] {
+  try {
+    const parsed: unknown = JSON.parse(storage.getItem(OPS_KEY) ?? '[]');
+    if (!Array.isArray(parsed)) return [];
+    return (parsed as TrackOp[]).filter((o) => o && typeof o.opId === 'string' && typeof o.playlistId === 'string' && ['add', 'move', 'remove'].includes(o.kind));
+  } catch {
+    return [];
+  }
+}
+
+export function saveOps(storage: Pick<KeyValueStorage, 'setItem'>, ops: TrackOp[]): void {
+  try {
+    storage.setItem(OPS_KEY, JSON.stringify(ops));
+  } catch {
+    // full or private storage: the change cannot wait for the network
+  }
+}
+
+const trackOf = (op: TrackOp): string => (op.kind === 'add' ? op.track.id : op.trackId);
+
+/**
+ * The queue with one more change. Putting back a track whose removal never left just drops the removal, so it comes
+ * back where it was and with who added it; a move or removal replaces a move still waiting for the same track.
+ */
+export function queueOp(ops: TrackOp[], op: TrackOp): TrackOp[] {
+  const same = (o: TrackOp) => o.playlistId === op.playlistId && trackOf(o) === trackOf(op) && !o.tried;
+  if (op.kind === 'add') {
+    const rest = ops.filter((o) => !(o.kind === 'remove' && same(o)));
+    return rest.length < ops.length ? rest : [...ops, op];
+  }
+  return [...ops.filter((o) => !(o.kind === 'move' && same(o))), op];
+}
+
+const positionAt = (list: SharedPlaylist, id: string, index: number): number => list.meta?.[id]?.position ?? index;
+
+/**
+ * The lists as they are with the changes still waiting. Order is by position, then by when it was added and by id, the
+ * same the database answers with, so both people converge on it (INV-COLAB-02).
+ */
+export function applyOps(lists: SharedPlaylist[], ops: TrackOp[], me: string): SharedPlaylist[] {
+  return lists.map((list) => {
+    const mine = ops.filter((o) => o.playlistId === list.id);
+    if (mine.length === 0) return list;
+    const tracks = new Map(list.tracks.map((t) => [t.id, t]));
+    const meta: Record<string, TrackMeta> = {};
+    list.tracks.forEach((t, i) => {
+      meta[t.id] = list.meta?.[t.id] ?? { position: i, addedBy: null, addedAt: '' };
+    });
+    const ids = new Set(list.trackIds);
+    for (const op of mine) {
+      if (op.kind === 'add') {
+        if (ids.has(op.track.id)) continue;
+        ids.add(op.track.id);
+        tracks.set(op.track.id, op.track);
+        meta[op.track.id] = { position: op.position, addedBy: me, addedAt: op.addedAt };
+      } else if (op.kind === 'remove') {
+        ids.delete(op.trackId);
+        tracks.delete(op.trackId);
+        delete meta[op.trackId];
+      } else if (meta[op.trackId]) {
+        meta[op.trackId] = { ...meta[op.trackId], position: op.position };
+      }
+    }
+    const by = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+    const sorted = [...tracks.values()].sort(
+      (a, b) => meta[a.id].position - meta[b.id].position || by(meta[a.id].addedAt, meta[b.id].addedAt) || by(a.id, b.id)
+    );
+    return { ...list, tracks: sorted, trackIds: [...ids], meta };
+  });
+}
+
+/** The position of a track put at the end. */
+export const nextPosition = (list: SharedPlaylist): number =>
+  list.tracks.length === 0 ? 0 : Math.max(...list.tracks.map((t, i) => positionAt(list, t.id, i))) + 1;
+
+/**
+ * The positions to write so that the track at `from` ends at `to`: usually one, between its new neighbours. When they
+ * leave no room between them (two tracks added at once have the same position), the list is numbered again.
+ */
+export function planMove(list: SharedPlaylist, from: number, to: number): { trackId: string; position: number }[] {
+  const size = list.tracks.length;
+  if (from === to || from < 0 || to < 0 || from >= size || to >= size) return [];
+  const rows = list.tracks.map((t, i) => ({ trackId: t.id, position: positionAt(list, t.id, i) }));
+  const [moved] = rows.splice(from, 1);
+  rows.splice(to, 0, moved);
+  const before = rows[to - 1]?.position;
+  const after = rows[to + 1]?.position;
+  const position =
+    before === undefined ? (after as number) - 1 : after === undefined ? before + 1 : (before + after) / 2;
+  if (list.meta && (before === undefined || position > before) && (after === undefined || position < after)) {
+    return [{ trackId: moved.trackId, position }];
+  }
+  return rows.flatMap((row, index) => (row.position === index && list.meta ? [] : [{ trackId: row.trackId, position: index }]));
+}
+
+/** Consecutive tracks of the same person, with the words that say who added them. */
+export function adderGroups(list: SharedPlaylist, me: string): { label: string; tracks: Track[] }[] {
+  const groups: { by: string | null; tracks: Track[] }[] = [];
+  for (const track of list.tracks) {
+    const by = list.meta?.[track.id]?.addedBy ?? null;
+    const last = groups.at(-1);
+    if (last && last.by === by) last.tracks.push(track);
+    else groups.push({ by, tracks: [track] });
+  }
+  return groups.map(({ by, tracks }) => ({
+    label: `${tracks.length === 1 ? 'Adicionada' : 'Adicionadas'} por ${by === me ? 'você' : ((by && list.names?.[by]) || 'Alguém')}`,
+    tracks
+  }));
+}
+
+/**
+ * Sends the waiting changes in order. Each leaves the queue only when the account has it; one refused for good is
+ * dropped and told; without network (or any answer worth trying again) it stops and keeps the rest (INV-COLAB-03).
+ * The queue is read again at each step: the person goes on changing the list meanwhile.
+ */
+export async function flushOps(deps: {
+  storage: Pick<KeyValueStorage, 'getItem' | 'setItem'>;
+  now: () => number;
+  send: (op: TrackOp) => Promise<void>;
+  onSent: (op: TrackOp) => void;
+  onRefused: (op: TrackOp, error: RemoteError) => void;
+}): Promise<void> {
+  const { storage } = deps;
+  const drop = (opId: string) => saveOps(storage, loadOps(storage).filter((o) => o.opId !== opId));
+  for (;;) {
+    const ops = loadOps(storage);
+    // A held removal does not hold the rest: putting the same track back cancels it (queueOp)
+    const op = ops.find((o) => !(o.kind === 'remove' && o.holdUntil > deps.now()));
+    if (!op) return;
+    saveOps(storage, ops.map((o) => (o.opId === op.opId ? { ...o, tried: true } : o)));
+    try {
+      await deps.send(op);
+    } catch (error) {
+      if (!(error instanceof RemoteError) || error.retryable) return;
+      drop(op.opId);
+      deps.onRefused(op, error);
+      continue;
+    }
+    drop(op.opId);
+    deps.onSent(op);
+  }
+}
+
+/** What to tell when the database did not take a change. */
+export function trackRefusal(error: RemoteError, name: string): string {
+  return errorCode(error) === 'P0001'
+    ? inviteProblem(error)
+    : `Uma mudança na playlist "${name}" não foi aceita e foi descartada.`;
 }

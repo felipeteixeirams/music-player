@@ -13,7 +13,8 @@ import {
   wasInvited,
   type PendingInvite,
   type SharedPlaylist,
-  type SharedStatus
+  type SharedStatus,
+  type TrackOp
 } from './sharedPlaylists';
 
 const PAGE = 1000;
@@ -72,6 +73,21 @@ export function createSharedRemote(
   const listRow = async (id: string): Promise<ListRow | undefined> =>
     (await get<ListRow>(`/shared_playlists?select=${COLUMNS}&id=eq.${encodeURIComponent(id)}`))[0];
 
+  /**
+   * A removal or move that changed no row is no error to the database (RLS just hides the rows). It is a refusal when
+   * the person can no longer read the list; otherwise the track had already left it, and there is nothing to say.
+   */
+  const changeTrack = async (playlistId: string, trackId: string, init: RequestInit) => {
+    const response = await call(`/shared_playlist_tracks?playlist_id=eq.${encodeURIComponent(playlistId)}&track_id=eq.${encodeURIComponent(trackId)}`, {
+      ...init,
+      prefer: 'return=representation'
+    });
+    const rows = (await response.json().catch(() => null)) as unknown;
+    if (Array.isArray(rows) && rows.length === 0 && !(await listRow(playlistId))) {
+      throw new RemoteError('Sem acesso à playlist', 403);
+    }
+  };
+
   /** The tracks of the personal playlist in the account: another device may have added some this one has not read. */
   const accountTracks = async (id: string): Promise<Track[]> => {
     const rows = await get<{ track: unknown }>(`/playlist_tracks?select=track&playlist_id=eq.${encodeURIComponent(id)}&order=position.asc`);
@@ -81,6 +97,32 @@ export function createSharedRemote(
   return {
     addTracks,
 
+    /** One waiting change of a shared list (COLAB-4). Sending it again does no harm: nothing is duplicated. */
+    async sendOp(op: TrackOp): Promise<void> {
+      if (op.kind === 'add') return addTracks(op.playlistId, [op.track], op.position);
+      if (op.kind === 'remove') return changeTrack(op.playlistId, op.trackId, { method: 'DELETE' });
+      return changeTrack(op.playlistId, op.trackId, { method: 'PATCH', body: JSON.stringify({ position: op.position }) });
+    },
+
+    /** Takes from the personal playlist in the account the tracks the shared list already has (INV-COLAB-08). */
+    async dropCopied(playlistId: string, trackIds: string[]): Promise<void> {
+      for (let i = 0; i < trackIds.length; i += CHUNK) {
+        const list = trackIds.slice(i, i + CHUNK).map((id) => `"${id.replace(/"/g, '')}"`).join(',');
+        await call(`/playlist_tracks?playlist_id=eq.${encodeURIComponent(playlistId)}&track_id=in.${encodeURIComponent(`(${list})`)}`, {
+          method: 'DELETE',
+          prefer: 'return=minimal'
+        });
+      }
+    },
+
+    /**
+     * Removes the moved personal playlist from the account at once: from then on a device that still sends tracks to it
+     * is refused, and keeps them for the shared list, instead of having them deleted with it later.
+     */
+    async dropPersonal(playlistId: string): Promise<void> {
+      await call(`/playlists?id=eq.${encodeURIComponent(playlistId)}`, { method: 'DELETE', prefer: 'return=minimal' });
+    },
+
     /**
      * Sends to the shared list everything the personal copy still has, in the account and on the device, before the
      * copy goes (INV-COLAB-08). The device is read again after each send: a track put in meanwhile goes too. When
@@ -89,7 +131,7 @@ export function createSharedRemote(
      */
     async adopt(playlistId: string, there: string[], local: () => Track[], removed: ReadonlySet<string> = new Set()): Promise<Track[]> {
       const sent = new Set([...there, ...removed]);
-      const account = await accountTracks(playlistId);
+      let account = await accountTracks(playlistId);
       const added: Track[] = [];
       for (;;) {
         const missing: Track[] = [];
@@ -101,6 +143,8 @@ export function createSharedRemote(
         if (missing.length === 0) return added;
         await addTracks(playlistId, missing, there.length + added.length);
         added.push(...missing);
+        // Another device may have sent a track to the account meanwhile
+        account = await accountTracks(playlistId);
       }
     },
 
@@ -119,12 +163,12 @@ export function createSharedRemote(
       }));
 
       const rows = (await get<ListRow>(`/shared_playlists?select=${COLUMNS}&order=created_at.asc,id.asc`)).filter((r) => UUID.test(r.id));
-      const tracks: { playlist_id: string; track_id: string; track: unknown }[] = [];
+      const tracks: { playlist_id: string; track_id: string; track: unknown; position: number; added_by: string | null; added_at: string }[] = [];
       if (rows.length > 0) {
         const ids = rows.map((r) => r.id).join(',');
         for (let offset = 0; ; offset += PAGE) {
           const page = await get<(typeof tracks)[number]>(
-            `/shared_playlist_tracks?select=playlist_id,track_id,track&playlist_id=in.(${ids})&order=position.asc,added_at.asc,track_id.asc&limit=${PAGE}&offset=${offset}`
+            `/shared_playlist_tracks?select=playlist_id,track_id,track,position,added_by,added_at&playlist_id=in.(${ids})&order=position.asc,added_at.asc,track_id.asc&limit=${PAGE}&offset=${offset}`
           );
           tracks.push(...page);
           if (page.length < PAGE) break;
@@ -132,7 +176,8 @@ export function createSharedRemote(
       }
 
       const otherOf = (r: ListRow) => (r.owner_id === me ? r.guest_id : r.owner_id);
-      const others = [...new Set(rows.map(otherOf).filter((id): id is string => Boolean(id)))];
+      const adders = tracks.map((t) => t.added_by).filter((id) => id !== me);
+      const others = [...new Set([...rows.map(otherOf), ...adders].filter((id): id is string => Boolean(id) && UUID.test(String(id))))];
       const names = new Map<string, string>();
       if (others.length > 0) {
         const profiles = await get<{ user_id: string; display_name: string }>(
@@ -154,7 +199,9 @@ export function createSharedRemote(
           updatedAt: r.updated_at,
           tracks: mine.map((t) => sanitizeSharedTrack(t.track)).filter((t): t is Track => t !== null),
           trackIds: mine.map((t) => t.track_id),
-          otherName: other ? (names.get(other) ?? 'Alguém') : null
+          otherName: other ? (names.get(other) ?? 'Alguém') : null,
+          meta: Object.fromEntries(mine.map((t) => [t.track_id, { position: Number(t.position) || 0, addedBy: t.added_by, addedAt: String(t.added_at ?? '') }])),
+          names: Object.fromEntries(mine.flatMap((t) => (t.added_by && names.has(t.added_by) ? [[t.added_by, names.get(t.added_by)!]] : [])))
         };
       });
       return { lists, invites };
@@ -176,9 +223,15 @@ export function createSharedRemote(
     /**
      * Turns a personal playlist into a shared one with the same id and invites (L10). The personal one is not touched
      * here: the caller removes it only when this resolves, so a refusal or a lost network loses nothing. `removed`:
-     * taken out on the device, though the account may still have them.
+     * taken out on the device, though the account may still have them. `written` is told the ids now in the shared list
+     * before the invite is made; they are also what this answers with.
      */
-    async moveAndInvite(playlist: Playlist, to: string, removed: ReadonlySet<string> = new Set()): Promise<void> {
+    async moveAndInvite(
+      playlist: Playlist,
+      to: string,
+      removed: ReadonlySet<string> = new Set(),
+      written: (ids: string[]) => void = () => undefined
+    ): Promise<string[]> {
       const me = await userId();
       const id = playlist.id;
       // Always read: a change pending on the device can be about anything else (INV-COLAB-08)
@@ -206,14 +259,17 @@ export function createSharedRemote(
 
       try {
         await addTracks(id, tracks, 0);
+        written(tracks.map((t) => t.id));
         await rpc('invite_to_playlist', { p_playlist: id, p_to: to });
       } catch (error) {
         // The answer may have been lost after the invite was made: ask before undoing anything
         const now = await listRow(id).catch(() => null);
-        if (now?.status === 'pending' && errorCode(error) === null) return;
+        if (now?.status === 'pending' && errorCode(error) === null) return tracks.map((t) => t.id);
         if (now?.status === 'solo' && created) await rpc('delete_shared_playlist', { p_playlist: id }).catch(() => undefined);
+        written([]);
         throw error;
       }
+      return tracks.map((t) => t.id);
     },
 
     async respond(playlistId: string, accept: boolean): Promise<'accepted' | 'declined' | 'expired'> {
