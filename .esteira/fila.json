@@ -203,6 +203,54 @@
    },
    "frente": "Colaborativa",
    "validacao": "pendente"
+  },
+  {
+   "id": "LAYOUT-1",
+   "titulo": "Menus e folhas que quebram o uso",
+   "fase": "pronto",
+   "faseDesde": "2026-12-24T08:15",
+   "risco": "normal",
+   "arquivos": [
+    "src/index.css",
+    "src/App.tsx",
+    "src/components/TrackActionsSheet.tsx",
+    "src/components/Dialogs.tsx",
+    "src/components/ArtistAlbumActionSheet.tsx",
+    "src/components/SmartPlaylistSheet.tsx",
+    "tests/e2e/layout.spec.ts",
+    "docs/masters/design-system.md",
+    "docs/specs/current/layout-fixes.spec.md"
+   ],
+   "spec": "docs/specs/current/layout-fixes.spec.md",
+   "dep": null,
+   "obs": "",
+   "resultado": null,
+   "frente": "Layout",
+   "validar": true
+  },
+  {
+   "id": "LAYOUT-2",
+   "titulo": "Ajustes de Início, busca, listas e Biblioteca",
+   "fase": "pronto",
+   "faseDesde": "2026-12-24T08:15",
+   "risco": "normal",
+   "arquivos": [
+    "src/index.css",
+    "src/components/PersonalCards.tsx",
+    "src/components/TrackCarousel.tsx",
+    "src/components/TopBar.tsx",
+    "src/components/TrackList.tsx",
+    "src/components/LibraryScreen.tsx",
+    "tests/e2e/layout.spec.ts",
+    "docs/masters/design-system.md",
+    "docs/specs/current/layout-fixes.spec.md"
+   ],
+   "spec": "docs/specs/current/layout-fixes.spec.md",
+   "dep": null,
+   "obs": "",
+   "resultado": null,
+   "frente": "Layout",
+   "validar": true
   }
  ]
 }

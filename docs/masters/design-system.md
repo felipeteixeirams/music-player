@@ -52,3 +52,5 @@ O app segue a linguagem visual do Apple Music: fundo preto, texto branco com ní
 ## Atualização deste master
 
 Atualize ao mudar a direção visual, o conjunto de tokens ou o estado das fases. Detalhes e critérios pertencem ao satélite.
+
+- [Ajustes de layout](../specs/current/layout-fixes.spec.md) (LAYOUT-1 e LAYOUT-2): defeitos de tela da auditoria de 2026-12-24.
