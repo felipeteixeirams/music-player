@@ -113,3 +113,10 @@ Invariantes: `INV-PERF-01` a `04` em [music-integrations](../../masters/music-in
 
 1. ~~Aprova a ordem acima~~ **Aprovado** (2026-11-08), com as condições de cache (controle de acúmulo) e de experiência (nada de aviso de atualização ou carregamento).
 2. ~~Telas sob demanda e troca do `auth-js` ficam de fora~~ **Confirmado**.
+
+## Orçamento do JavaScript: de 190 para 215 kB (TAMANHO-1, decisão do usuário em 2026-12-24)
+
+O orçamento de `scripts/check-bundle.mjs` soma todos os arquivos `.js` comprimidos, inclusive os carregados depois. É regra do projeto no CI, não limite da Vercel. Medição local: 182,8 kB antes do `e17c32b`; 192,9 com ele (+10,1: sobretudo importação do Spotify, sugestões de playlist, Modo TV e controle remoto); 196,5 em 2026-12-24 (+3,6: tela de perfil), 197,2 no CI. O usuário decidiu subir o limite para 215, para o CI voltar a acusar só falhas novas. Alternativa não escolhida: medir só o que é baixado na abertura e carregar o resto sob demanda.
+
+- **AC1** `JS_GZIP_BUDGET_KB` SHALL ser 215.
+- **AC2** O job de build do CI SHALL passar; o teste do orçamento SHALL continuar reprovando um build acima do limite.

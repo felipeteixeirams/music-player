@@ -272,6 +272,21 @@
    "frente": "Layout",
    "validar": true,
    "validacao": "pendente"
+  },
+  {
+   "id": "TAMANHO-1",
+   "titulo": "Subir o limite de tamanho do JavaScript para 215 kB",
+   "fase": "pronto",
+   "faseDesde": "2026-12-24T10:22",
+   "risco": "normal",
+   "arquivos": [
+    "scripts/check-bundle.mjs",
+    "docs/specs/current/performance-audit.spec.md"
+   ],
+   "spec": "docs/specs/current/performance-audit.spec.md",
+   "dep": null,
+   "obs": "",
+   "resultado": null
   }
  ]
 }
