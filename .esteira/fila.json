@@ -276,8 +276,8 @@
   {
    "id": "TAMANHO-1",
    "titulo": "Subir o limite de tamanho do JavaScript para 215 kB",
-   "fase": "pronto",
-   "faseDesde": "2026-12-24T10:22",
+   "fase": "entregue",
+   "faseDesde": "2026-12-24T10:26",
    "risco": "normal",
    "arquivos": [
     "scripts/check-bundle.mjs",
@@ -286,7 +286,15 @@
    "spec": "docs/specs/current/performance-audit.spec.md",
    "dep": null,
    "obs": "",
-   "resultado": null
+   "resultado": {
+    "passou": true,
+    "o_que": "Teto do JavaScript 215 kB",
+    "evidencia": "lint limpo, npm test 523 passam, check-bundle ok (197,2 kB)",
+    "naoExercitado": [
+     "e2e local (sem mudanca no app; roda no CI)"
+    ]
+   },
+   "validacao": "pendente"
   }
  ]
 }
