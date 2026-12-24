@@ -172,8 +172,8 @@
   {
    "id": "AVISOS-1",
    "titulo": "Consertar a caixa de avisos",
-   "fase": "pronto",
-   "faseDesde": "2026-12-24T01:16",
+   "fase": "integracao",
+   "faseDesde": "2026-12-24T01:25",
    "risco": "alto",
    "arquivos": [
     "src/utils/notifications.ts",
@@ -189,7 +189,7 @@
    ],
    "spec": "docs/specs/current/notifications-fix.spec.md",
    "dep": null,
-   "obs": "",
+   "obs": "escopo: falhas-conhecidas esvaziada de propósito (AC6)",
    "resultado": null,
    "frente": "Colaborativa"
   }
