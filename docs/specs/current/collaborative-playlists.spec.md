@@ -73,6 +73,7 @@ A fila da esteira é local; esta seção é a cópia durável dos cartões. Todo
 
 - `profiles` (`user_id`, `display_name`, `code`, `photo`): logados leem essas quatro colunas de todos; cada um cria e altera o próprio; sem exclusão pelo app. Invariantes INV-PROF-01 a 03 no master.
 - A foto é gravada na própria linha, como JPEG em data URL (sem Supabase Storage), ou é o caminho de um avatar do app. O app só grava JPEG, mesmo quando a origem é PNG ou WebP (a transparência vira branco).
+- O nome não aceita caracteres invisíveis ou de direção (o U+200D só entre emojis ou letras de escritas que o usam) e precisa de ao menos um caractere que apareça; app e banco aplicam a mesma regra (INV-PROF-01).
 - `colab_actor_name` passa a devolver o nome do perfil, sem o código.
 - Avatares: 24 desenhos Open Peeps em `public/avatars/open-peeps/`. A licença CC0 1.0 foi lida no arquivo `LICENSE` do pacote `@dicebear/open-peeps` 9.4.3 (o openpeeps.com não abriu); detalhes em `public/avatars/README.md`.
 - A foto do serviço de login (L3) não se aplica: o login é por código no e-mail e não traz foto.

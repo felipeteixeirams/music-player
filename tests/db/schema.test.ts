@@ -930,6 +930,23 @@ test('COLAB-2 AC1: o nome vai de 1 a 40 caracteres contando os espaços, sem car
     await newProfile(USER_B, 'B');
   }));
 
+test('COLAB-2 AC1 R-5 INV-PROF-01: o banco recusa nome com caractere invisível ou de direção e aceita acentos e emojis', () =>
+  profiles(async () => {
+    const hidden = [
+      0x00ad, 0x034f, 0x061c, 0x115f, 0x1160, 0x180e, 0x200b, 0x200c, 0x200e, 0x200f, 0x202a, 0x202e, 0x2060, 0x2064,
+      0x2066, 0x2069, 0x2800, 0x3164, 0xfeff, 0xffa0, 0xe0041
+    ].map((code) => `Bru${String.fromCodePoint(code)}no`);
+    const joiners = ['Bru\u200Dno', 'Jo\u200Dão', '\u200DAna', 'Ana\u200D', '👨\u200D\u200D👩', '👨 \u200D👩', '\u200D'];
+    for (const bad of [...hidden, ...joiners, '\uFE0F', '\u0301', '\u00A0\u2003', '\uFE0F \u0301']) {
+      await rejects(newProfile(USER_A, bad), /check constraint/);
+    }
+    for (const good of ['João Ávila', 'Jose\u0301', '👨‍👩‍👧', '🏳️‍🌈', '👩🏽‍⚕️', '❤️', '🏴\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F}', 'क्\u200Dष', '김민지']) {
+      await db.exec('delete from public.profiles');
+      await newProfile(USER_A, good);
+      assert.equal((await profileOf(USER_A)).display_name, good);
+    }
+  }));
+
 test('COLAB-2 AC3 INV-PROF-03: a foto é um avatar local ou um JPEG embutido e limitado; URL, SVG enviado e texto grande são recusados', () =>
   profiles(async () => {
     for (const bad of [

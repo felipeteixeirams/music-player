@@ -22,11 +22,27 @@ export const AVATARS: readonly string[] = Array.from({ length: 24 }, (_, i) => `
 
 export const normalizeName = (name: string): string => name.trim();
 
+/**
+ * Characters that show nothing or turn the text around, which would let two names look the same or a name look empty.
+ * The same lists are in the database's check (0009_profiles.sql).
+ */
+const HIDDEN = /[\u00AD\u034F\u061C\u115F\u1160\u17B4\u17B5\u180E\u200B\u200C\u200E\u200F\u2028-\u202E\u2060-\u206F\u2800\u3164\uFEFF\uFFA0\uFFF9-\uFFFB]/u;
+/** Tag characters are invisible; they only make sense after the black flag (flags of Scotland, Wales…). */
+const FLAG_SEQUENCE = /\u{1F3F4}[\u{E0020}-\u{E007E}]+\u{E007F}/gu;
+const TAG = /[\u{E0000}-\u{E007F}]/u;
+/** The joiner builds emojis and letters of some scripts; next to Latin, Greek, Cyrillic, a space or an end it only hides. */
+const LONE_JOINER = /(^|[\u0000-\u08FF\s\u200D])\u200D|\u200D($|[\u0000-\u08FF\s])/u;
+/** Something that shows by itself: not a space, a joiner, a combining accent or a variation selector. */
+const VISIBLE = /[^\s\u0300-\u036F\u200D\uFE00-\uFE0F\u{E0100}-\u{E01EF}]/u;
+
 /** Why this name cannot be saved, or null. Counts characters like the database does (an emoji is one). */
 export function nameProblem(name: string): string | null {
   const value = normalizeName(name);
   if (!value) return 'Escreva um nome.';
-  if (/\p{Cc}/u.test(value)) return 'O nome tem um caractere que não pode ser usado.';
+  if (/\p{Cc}/u.test(value) || HIDDEN.test(value) || TAG.test(value.replace(FLAG_SEQUENCE, '')) || LONE_JOINER.test(value)) {
+    return 'O nome tem um caractere que não pode ser usado.';
+  }
+  if (!VISIBLE.test(value)) return 'Escreva um nome.';
   if (Array.from(value).length > NAME_MAX) return `Use no máximo ${NAME_MAX} caracteres.`;
   return null;
 }

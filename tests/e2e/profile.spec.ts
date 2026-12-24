@@ -143,3 +143,85 @@ test('COLAB-2: sem a tabela no banco, o perfil diz que está indisponível e o r
   await expect(sheet.getByText('Perfil indisponível')).toBeVisible();
   await expect(sheet.getByRole('button', { name: 'Salvar' })).toHaveCount(0);
 });
+
+test('COLAB-2 R-1: em tela baixa o fundo da folha cobre também o fim do conteúdo rolável', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 });
+  await stubApi(page);
+  const sheet = await openProfile(page);
+  const note = sheet.getByText(/nunca o seu e-mail/);
+  await note.scrollIntoViewIfNeeded();
+  const background = (await sheet.locator('.material-thick').boundingBox())!;
+  for (const target of [sheet.getByRole('button', { name: 'Salvar' }), note]) {
+    const box = (await target.boundingBox())!;
+    expect(box.y).toBeGreaterThanOrEqual(background.y);
+    expect(box.y + box.height).toBeLessThanOrEqual(background.y + background.height);
+  }
+});
+
+const failure = { status: 500, contentType: 'application/json', body: '{"message":"falhou"}' };
+
+test('COLAB-2 R-2: depois de uma falha na leitura, fechar e reabrir o perfil lê de novo', async ({ page }) => {
+  await stubApi(page);
+  let failing = true;
+  await page.route('**/rest/v1/profiles*', (route) => (failing ? route.fulfill(failure) : route.continue()));
+  const sheet = await openProfile(page);
+  await expect(sheet.getByText('Não foi possível carregar o perfil')).toBeVisible();
+
+  failing = false;
+  await sheet.getByRole('button', { name: 'Fechar perfil' }).click();
+  await page.getByRole('dialog', { name: 'Ajustes' }).getByRole('button', { name: /Editar perfil/ }).click();
+  await expect(sheet.getByRole('button', { name: 'Salvar' })).toBeVisible();
+});
+
+async function saveName(page: Page, name: string) {
+  const sheet = page.getByRole('dialog', { name: 'Perfil' });
+  await sheet.getByRole('textbox', { name: 'Nome de exibição' }).fill(name);
+  await sheet.getByRole('button', { name: 'Salvar' }).click();
+  await expect(sheet.getByTestId('profile-handle')).toContainText(`${name} #`);
+  await sheet.getByRole('button', { name: 'Fechar perfil' }).click();
+}
+
+test('COLAB-2 R-3: uma releitura que falha não apaga o perfil já carregado', async ({ page }) => {
+  await stubApi(page);
+  await openProfile(page);
+  await saveName(page, 'Ana');
+  const settings = page.getByRole('dialog', { name: 'Ajustes' });
+  await settings.getByRole('button', { name: 'Fechar ajustes' }).click();
+
+  await page.route('**/rest/v1/profiles*', (route) => route.fulfill(failure));
+  const answered = page.waitForResponse('**/rest/v1/profiles*');
+  await page.getByRole('button', { name: 'Ajustes' }).first().click();
+  await (await answered).finished();
+  await settings.getByRole('button', { name: /Editar perfil/ }).click();
+  await expect(page.getByRole('dialog', { name: 'Perfil' }).getByTestId('profile-handle')).toContainText('Ana #');
+});
+
+test('COLAB-2 R-3: uma releitura que chega atrasada não desfaz o que acabou de ser salvo', async ({ page }) => {
+  await stubApi(page);
+  await openProfile(page);
+  await saveName(page, 'Ana');
+  const settings = page.getByRole('dialog', { name: 'Ajustes' });
+  await settings.getByRole('button', { name: 'Fechar ajustes' }).click();
+
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  let read = () => {};
+  const readDone = new Promise<void>((resolve) => (read = resolve));
+  await page.route('**/rest/v1/profiles*', async (route) => {
+    if (route.request().method() !== 'GET') return route.continue();
+    const response = await route.fetch(); // the profile as it was before the save
+    read();
+    await held;
+    await route.fulfill({ response });
+  });
+  await page.getByRole('button', { name: 'Ajustes' }).first().click();
+  await readDone;
+  await settings.getByRole('button', { name: /Editar perfil/ }).click();
+  await saveName(page, 'Bia');
+
+  const answered = page.waitForResponse((r) => r.url().includes('/rest/v1/profiles') && r.request().method() === 'GET');
+  release();
+  await (await answered).finished();
+  await expect(settings.getByText(/^Bia #\d{4}$/)).toBeVisible();
+  await expect(settings.getByText(/^Ana #/)).toHaveCount(0);
+});

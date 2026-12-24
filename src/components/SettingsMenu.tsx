@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ChevronRight, Database, FlaskConical, Gauge, LogOut, MessageSquareText, ShieldCheck } from 'lucide-react';
 import { fetchDailyUsage, type DailyUsage } from '../utils/usageClient';
 import { useAuth } from '../context/AuthContext';
@@ -63,6 +63,9 @@ export const SettingsMenu: React.FC<SettingsMenuProps> = ({ isOpen, onClose, onO
   const [profileOpen, setProfileOpen] = useState(false);
   const [profileState, setProfileState] = useState<ProfileState>({ status: 'loading' });
   const profile = profileState.status === 'ready' ? profileState.profile : null;
+  const [profileAttempt, setProfileAttempt] = useState(0);
+  // Goes up when a save starts and when it ends: a read that crossed a save is out of date
+  const profileSaves = useRef(0);
   const { tvPerf, preference: tvPref, setPreference: setTvPref } = useTvMode();
   const { autoplayEnabled, toggleAutoplay } = useAudio();
 
@@ -88,16 +91,33 @@ export const SettingsMenu: React.FC<SettingsMenuProps> = ({ isOpen, onClose, onO
   useEffect(() => {
     if (!isOpen || !enabled) return;
     let active = true;
+    const saves = profileSaves.current;
+    const current = () => active && saves === profileSaves.current;
     void profileAccount()
       .then(({ config, user }) => fetchProfile(config, user))
       .then(
-        (value) => active && setProfileState({ status: 'ready', profile: value }),
-        (error) => active && setProfileState({ status: isProfileUnavailable(error) ? 'unavailable' : 'error' })
+        (value) => current() && setProfileState({ status: 'ready', profile: value }),
+        (error) => {
+          if (!current()) return;
+          // A profile already on screen stays; only the first read can leave the sheet without one
+          setProfileState((previous) =>
+            previous.status === 'ready' ? previous : { status: isProfileUnavailable(error) ? 'unavailable' : 'error' }
+          );
+        }
       );
     return () => {
       active = false;
     };
-  }, [isOpen, enabled]);
+  }, [isOpen, enabled, profileAttempt]);
+
+  const openProfile = () => {
+    // Opening the sheet again is the way to retry a read that failed
+    if (profileState.status === 'error') {
+      setProfileState({ status: 'loading' });
+      setProfileAttempt((attempt) => attempt + 1);
+    }
+    setProfileOpen(true);
+  };
 
   if (!isOpen) return null;
 
@@ -118,7 +138,7 @@ export const SettingsMenu: React.FC<SettingsMenuProps> = ({ isOpen, onClose, onO
 
         {enabled && (
           <section aria-label="Conta" className="overflow-hidden rounded-card bg-elevated">
-            <button onClick={() => setProfileOpen(true)} className="flex w-full items-center gap-3.5 px-4 py-4 text-left">
+            <button onClick={openProfile} className="flex w-full items-center gap-3.5 px-4 py-4 text-left">
               <ProfilePicture photo={profile?.photo ?? null} className="h-12 w-12" />
               <span className="min-w-0 flex-1">
                 {profile && <span className="block truncate text-[17px] font-semibold text-label">{formatName(profile.name, profile.code)}</span>}
@@ -294,8 +314,13 @@ export const SettingsMenu: React.FC<SettingsMenuProps> = ({ isOpen, onClose, onO
           state={profileState}
           onClose={() => setProfileOpen(false)}
           onSave={async (input) => {
-            const { config, user } = await profileAccount();
-            setProfileState({ status: 'ready', profile: await saveProfile(config, user, input) });
+            profileSaves.current += 1;
+            try {
+              const { config, user } = await profileAccount();
+              setProfileState({ status: 'ready', profile: await saveProfile(config, user, input) });
+            } finally {
+              profileSaves.current += 1;
+            }
           }}
         />
       )}

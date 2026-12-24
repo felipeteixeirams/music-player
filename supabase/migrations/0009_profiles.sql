@@ -15,8 +15,19 @@
 create table if not exists public.profiles (
   user_id      uuid primary key references auth.users (id) on delete cascade,
   -- O limite vale para o texto bruto (com os espaços)
-  display_name text not null check (char_length(display_name) <= 40
-                                    and display_name ~ '[^[:space:]]' and display_name !~ '[[:cntrl:]]'),
+  -- Recusa o que não aparece ou inverte o texto (as mesmas listas de src/utils/profile.ts): deixaria dois nomes
+  -- iguais na tela ou um nome em branco. O U+200D só entra entre emojis ou letras de escritas que o usam, e os
+  -- caracteres de etiqueta só depois da bandeira preta
+  display_name text not null check (
+    char_length(display_name) <= 40
+    and display_name !~ '[[:cntrl:]]'
+    and display_name !~ '[\u00AD\u034F\u061C\u115F\u1160\u17B4\u17B5\u180E\u200B\u200C\u200E\u200F\u2028-\u202E\u2060-\u206F\u2800\u3164\uFEFF\uFFA0\uFFF9-\uFFFB]'
+    and regexp_replace(display_name, '\U0001F3F4[\U000E0020-\U000E007E]+\U000E007F', '', 'g') !~ '[\U000E0000-\U000E007F]'
+    and display_name !~ '(^|[\u0001-\u08FF[:space:]\u00A0\u1680\u2000-\u200A\u200D\u202F\u205F\u3000])\u200D'
+    and display_name !~ '\u200D($|[\u0001-\u08FF[:space:]\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000])'
+    -- Ao menos um caractere que aparece sozinho
+    and display_name ~ '[^[:space:]\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000\u0300-\u036F\u200D\uFE00-\uFE0F\U000E0100-\U000E01EF]'
+  ),
   code         text not null default lpad(floor(random() * 10000)::integer::text, 4, '0') check (code ~ '^[0-9]{4}$'),
   photo        text check (photo is null or (char_length(photo) <= 200000
                                     and (photo ~ '^/avatars/open-peeps/[a-z0-9-]{1,40}\.svg$'

@@ -31,6 +31,23 @@ test('COLAB-2 AC1: o nome de exibição tem de 1 a 40 caracteres (contados como 
   assert.match(nameProblem('Bru\nno')!, /caractere/i);
 });
 
+test('COLAB-2 AC1 R-5 INV-PROF-01: caracteres invisíveis ou de direção são recusados, e acentos e emojis passam', () => {
+  for (const code of [
+    0x00ad, 0x034f, 0x061c, 0x115f, 0x1160, 0x180e, 0x200b, 0x200c, 0x200e, 0x200f, 0x202a, 0x202e, 0x2060, 0x2064,
+    0x2066, 0x2069, 0x2800, 0x3164, 0xfeff, 0xffa0, 0xe0041
+  ]) {
+    assert.match(nameProblem(`Bru${String.fromCodePoint(code)}no`) ?? '', /caractere/i, code.toString(16));
+  }
+  // The joiner only belongs between emojis (or letters of scripts that use it), never to split a name that looks the same
+  for (const name of ['Bru\u200Dno', 'Jo\u200Dão', '\u200DAna', 'Ana\u200D', '👨\u200D\u200D👩', '👨 \u200D👩', '\u200D']) {
+    assert.ok(nameProblem(name), JSON.stringify(name));
+  }
+  for (const name of ['\uFE0F', '\u0301', '\u00A0\u2003', '\uFE0F \u0301']) assert.ok(nameProblem(name), JSON.stringify(name));
+  for (const name of ['João Ávila', 'Jose\u0301', '👨‍👩‍👧', '🏳️‍🌈', '👩🏽‍⚕️', '❤️', '🏴\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F}', 'क्\u200Dष', '김민지']) {
+    assert.equal(nameProblem(name), null, JSON.stringify(name));
+  }
+});
+
 test('COLAB-2 AC2: o código de 4 dígitos vai junto do nome', () => {
   assert.equal(formatName('Bruno', '4821'), 'Bruno #4821');
   assert.equal(formatName('Ana', '0007'), 'Ana #0007');

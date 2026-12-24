@@ -190,107 +190,110 @@ export const ProfileSheet: React.FC<ProfileSheetProps> = ({ state, onSave, onClo
       <div
         role="dialog"
         aria-label="Perfil"
-        className="absolute inset-x-0 bottom-0 mx-auto max-h-[calc(100%-var(--safe-top)-1rem)] max-w-xl overflow-y-auto rounded-t-sheet px-4 pb-[calc(var(--safe-bottom)+1rem)] pt-4 text-left text-label animate-in slide-in-from-bottom duration-200"
+        className="absolute inset-x-0 bottom-0 mx-auto flex max-h-[calc(100%-var(--safe-top)-1rem)] max-w-xl flex-col rounded-t-sheet text-left text-label animate-in slide-in-from-bottom duration-200"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="absolute inset-0 -z-10 rounded-t-sheet material-thick" aria-hidden="true" />
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-[17px] font-semibold">Perfil</h2>
-          <button onClick={onClose} aria-label="Fechar perfil" className="rounded-full bg-fill-tertiary p-1.5 text-label-secondary">
-            <X className="h-4 w-4" aria-hidden="true" />
-          </button>
-        </div>
-
-        {state.status === 'loading' && <Loader2 className="mx-auto my-8 h-6 w-6 animate-spin text-label-secondary" aria-label="Carregando perfil" />}
-        {state.status === 'unavailable' && (
-          <p className="py-6 text-center text-[15px] text-label-secondary">Perfil indisponível no momento.</p>
-        )}
-        {state.status === 'error' && (
-          <p className="py-6 text-center text-[15px] text-label-secondary">Não foi possível carregar o perfil. Feche e tente de novo.</p>
-        )}
-
-        {state.status === 'ready' && (
-          <form onSubmit={save} className="space-y-4">
-            <div className="flex flex-col items-center gap-2 text-center">
-              <ProfilePicture photo={photo} className="h-24 w-24" />
-              {profile && (
-                <p className="max-w-full break-words text-[17px] font-semibold" data-testid="profile-handle">
-                  {formatName(profile.name, profile.code)}
-                </p>
-              )}
-              {!isProfileComplete(profile && { ...profile, photo }) && (
-                <p className="text-[13px] text-label-secondary">
-                  {photo ? 'Salve o seu nome para completar o perfil.' : 'Perfil incompleto: escolha um avatar ou envie uma foto.'}
-                </p>
-              )}
-            </div>
-
-            <label className="block space-y-1.5">
-              <span className="text-[13px] text-label-secondary">Nome de exibição</span>
-              <input
-                value={name}
-                onChange={(e) => {
-                  setName(e.target.value);
-                  setSaved(false);
-                }}
-                placeholder="Como as outras pessoas vão te ver"
-                autoComplete="nickname"
-                className="h-10 w-full rounded-card bg-fill-tertiary px-3.5 text-[17px] text-label placeholder:text-label-tertiary focus:outline-none focus:ring-2 focus:ring-accent/60"
-              />
-            </label>
-
-            <div role="radiogroup" aria-label="Avatar" className="grid grid-cols-6 gap-2">
-              {AVATARS.map((path, index) => (
-                <button
-                  key={path}
-                  type="button"
-                  role="radio"
-                  aria-checked={photo === path}
-                  aria-label={`Avatar ${index + 1}`}
-                  onClick={() => {
-                    setPhoto(path);
-                    setSaved(false);
-                    setProblem('');
-                  }}
-                  className={`aspect-square overflow-hidden rounded-full ${photo === path ? 'ring-2 ring-accent' : ''}`}
-                >
-                  <img src={path} alt="" loading="lazy" className="h-full w-full" />
-                </button>
-              ))}
-            </div>
-
-            <label className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-card bg-fill-tertiary py-2.5 text-[15px] font-semibold text-accent">
-              <Camera className="h-4 w-4" aria-hidden="true" />
-              <span>Enviar foto</span>
-              <input
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                className="sr-only"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  // The same file can be chosen again after a cancel
-                  e.target.value = '';
-                  if (file) void pick(file);
-                }}
-              />
-            </label>
-
-            {problem && <p role="alert" className="text-[13px] text-rose-500">{problem}</p>}
-            {saved && <p role="status" className="text-center text-[13px] text-label-secondary">Perfil salvo.</p>}
-
-            <button
-              type="submit"
-              disabled={saving}
-              className="flex w-full items-center justify-center gap-2 rounded-card bg-accent py-2.5 text-[15px] font-semibold text-white disabled:opacity-40"
-            >
-              {saving && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-              <span>{saving ? 'Salvando' : 'Salvar'}</span>
+        {/* The background above belongs to the panel, so it stays put while only this scrolls */}
+        <div className="min-h-0 overflow-y-auto px-4 pb-[calc(var(--safe-bottom)+1rem)] pt-4">
+          <div className="mb-4 flex items-center justify-between">
+            <h2 className="text-[17px] font-semibold">Perfil</h2>
+            <button onClick={onClose} aria-label="Fechar perfil" className="rounded-full bg-fill-tertiary p-1.5 text-label-secondary">
+              <X className="h-4 w-4" aria-hidden="true" />
             </button>
-            <p className="text-center text-[12px] text-label-secondary">
-              Outras pessoas do app veem o nome, o código e a foto, nunca o seu e-mail.
-            </p>
-          </form>
-        )}
+          </div>
+
+          {state.status === 'loading' && <Loader2 className="mx-auto my-8 h-6 w-6 animate-spin text-label-secondary" aria-label="Carregando perfil" />}
+          {state.status === 'unavailable' && (
+            <p className="py-6 text-center text-[15px] text-label-secondary">Perfil indisponível no momento.</p>
+          )}
+          {state.status === 'error' && (
+            <p className="py-6 text-center text-[15px] text-label-secondary">Não foi possível carregar o perfil. Feche e tente de novo.</p>
+          )}
+
+          {state.status === 'ready' && (
+            <form onSubmit={save} className="space-y-4">
+              <div className="flex flex-col items-center gap-2 text-center">
+                <ProfilePicture photo={photo} className="h-24 w-24" />
+                {profile && (
+                  <p className="max-w-full break-words text-[17px] font-semibold" data-testid="profile-handle">
+                    {formatName(profile.name, profile.code)}
+                  </p>
+                )}
+                {!isProfileComplete(profile && { ...profile, photo }) && (
+                  <p className="text-[13px] text-label-secondary">
+                    {photo ? 'Salve o seu nome para completar o perfil.' : 'Perfil incompleto: escolha um avatar ou envie uma foto.'}
+                  </p>
+                )}
+              </div>
+
+              <label className="block space-y-1.5">
+                <span className="text-[13px] text-label-secondary">Nome de exibição</span>
+                <input
+                  value={name}
+                  onChange={(e) => {
+                    setName(e.target.value);
+                    setSaved(false);
+                  }}
+                  placeholder="Como as outras pessoas vão te ver"
+                  autoComplete="nickname"
+                  className="h-10 w-full rounded-card bg-fill-tertiary px-3.5 text-[17px] text-label placeholder:text-label-tertiary focus:outline-none focus:ring-2 focus:ring-accent/60"
+                />
+              </label>
+
+              <div role="radiogroup" aria-label="Avatar" className="grid grid-cols-6 gap-2">
+                {AVATARS.map((path, index) => (
+                  <button
+                    key={path}
+                    type="button"
+                    role="radio"
+                    aria-checked={photo === path}
+                    aria-label={`Avatar ${index + 1}`}
+                    onClick={() => {
+                      setPhoto(path);
+                      setSaved(false);
+                      setProblem('');
+                    }}
+                    className={`aspect-square overflow-hidden rounded-full ${photo === path ? 'ring-2 ring-accent' : ''}`}
+                  >
+                    <img src={path} alt="" loading="lazy" className="h-full w-full" />
+                  </button>
+                ))}
+              </div>
+
+              <label className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-card bg-fill-tertiary py-2.5 text-[15px] font-semibold text-accent">
+                <Camera className="h-4 w-4" aria-hidden="true" />
+                <span>Enviar foto</span>
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  className="sr-only"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    // The same file can be chosen again after a cancel
+                    e.target.value = '';
+                    if (file) void pick(file);
+                  }}
+                />
+              </label>
+
+              {problem && <p role="alert" className="text-[13px] text-rose-500">{problem}</p>}
+              {saved && <p role="status" className="text-center text-[13px] text-label-secondary">Perfil salvo.</p>}
+
+              <button
+                type="submit"
+                disabled={saving}
+                className="flex w-full items-center justify-center gap-2 rounded-card bg-accent py-2.5 text-[15px] font-semibold text-white disabled:opacity-40"
+              >
+                {saving && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+                <span>{saving ? 'Salvando' : 'Salvar'}</span>
+              </button>
+              <p className="text-center text-[12px] text-label-secondary">
+                Outras pessoas do app veem o nome, o código e a foto, nunca o seu e-mail.
+              </p>
+            </form>
+          )}
+        </div>
       </div>
       {cropping && (
         <CropDialog
