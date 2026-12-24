@@ -460,3 +460,206 @@ test('COLAB-3: sem a migração no banco, a opção de colaborar some e a playli
   await expect(page.getByRole('button', { name: 'Renomear playlist' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Colaborar' })).toHaveCount(0);
 });
+
+// ------------------------------------------------------- COLAB-4: editar a duas
+
+const sharedRow = (page: Page) => page.getByRole('button', { name: /^Treino/ });
+const titles = (page: Page) => page.locator('main h3');
+/** The app looks at the account again, as when the network returns or it comes back to the front. */
+const wake = (page: Page) => page.evaluate(() => window.dispatchEvent(new Event('online')));
+
+/** An active shared list of two people, with "Primeira Faixa" and "Segunda Faixa". */
+async function couple(request: APIRequestContext, status: 'active' | 'pending' | 'solo' = 'active') {
+  const owner = await person(request, 'Dona Bia');
+  const guest = await person(request, 'Ana Convidada');
+  const id = crypto.randomUUID();
+  const row = {
+    id,
+    owner_id: owner.id,
+    guest_id: status === 'solo' ? null : guest.id,
+    status,
+    name: 'Treino',
+    ...(status === 'pending' ? { invited_at: new Date().toISOString() } : {})
+  };
+  await seed(request, { shared: [row] });
+  await request.post(`${MOCK_URL}/rest/v1/shared_playlist_tracks`, {
+    headers: { Authorization: `Bearer ${owner.session.access_token}` },
+    data: TRACKS.map((t, position) => ({ playlist_id: id, track_id: t.id, track: t, position }))
+  });
+  return { owner, guest, id, row };
+}
+const sharedIds = async (request: APIRequestContext, owner: User) => (await state(request, owner)).shared[0].tracks;
+
+test('COLAB-4 AC1 AC2 AC4 INV-COLAB-04: as duas adicionam, movem e removem, veem a mesma ordem e quem adicionou', async ({ page, browser, request }) => {
+  const { owner, guest } = await couple(request);
+  await open(page, owner);
+  const other = await device(browser, guest);
+
+  await addRock(other.page, /Treino/);
+  await openPlaylist(other.page);
+  await expect(titles(other.page)).toHaveText(['Primeira Faixa', 'Segunda Faixa', 'Rock Um']);
+  await expect(other.page.getByText('Adicionada por você')).toBeVisible();
+  await expect(other.page.getByText('Adicionadas por Dona Bia')).toBeVisible();
+  await expect.poll(() => sharedIds(request, owner)).toEqual(['deezer-1', 'deezer-2', 'deezer-11']);
+
+  // The owner opens the playlist and sees it; then moves the last one to the top
+  await openPlaylist(page);
+  await expect(titles(page)).toHaveText(['Primeira Faixa', 'Segunda Faixa', 'Rock Um']);
+  await expect(page.getByText('Adicionada por Ana Convidada')).toBeVisible();
+  await page.getByRole('button', { name: 'Reordenar' }).click();
+  await page.getByRole('button', { name: 'Mover Rock Um para cima' }).click();
+  await page.getByRole('button', { name: 'Mover Rock Um para cima' }).click();
+  await page.getByRole('button', { name: 'Concluir' }).click();
+  await expect.poll(() => sharedIds(request, owner)).toEqual(['deezer-11', 'deezer-1', 'deezer-2']);
+
+  // The guest comes back to the app and sees the new order; her removal reaches the owner
+  await wake(other.page);
+  await expect(titles(other.page)).toHaveText(['Rock Um', 'Primeira Faixa', 'Segunda Faixa']);
+  await other.page.getByRole('button', { name: 'Remover Primeira Faixa da playlist', exact: true }).click();
+  await expect(titles(other.page)).toHaveText(['Rock Um', 'Segunda Faixa']);
+  await expect.poll(() => sharedIds(request, owner), { timeout: 15_000 }).toEqual(['deezer-11', 'deezer-2']);
+  await wake(page);
+  await expect(titles(page)).toHaveText(['Rock Um', 'Segunda Faixa']);
+  await other.context.close();
+});
+
+test('COLAB-4 AC2: remover oferece "Desfazer", que devolve a faixa no lugar e com quem a adicionou', async ({ page, request }) => {
+  const { guest, owner } = await couple(request);
+  await open(page, guest);
+  await openPlaylist(page);
+  await page.getByRole('button', { name: 'Remover Primeira Faixa da playlist', exact: true }).click();
+  await expect(titles(page)).toHaveText(['Segunda Faixa']);
+  await page.getByRole('button', { name: 'Desfazer' }).click();
+  await expect(titles(page)).toHaveText(['Primeira Faixa', 'Segunda Faixa']);
+  await expect(page.getByText('Adicionadas por Dona Bia')).toBeVisible();
+  await page.waitForTimeout(7000);
+  expect(await sharedIds(request, owner)).toEqual(['deezer-1', 'deezer-2']);
+});
+
+test('COLAB-4 AC3 INV-COLAB-03: sem rede a faixa fica na fila, aparece na tela e vai uma vez só quando a rede volta', async ({ page, request }) => {
+  const { owner, guest } = await couple(request);
+  await open(page, guest);
+  await openPlaylists(page);
+  await expect(sharedRow(page)).toBeVisible();
+  await nav(page, 'Início').click();
+  await page.context().setOffline(true);
+  await addRock(page, /Treino/);
+  await openPlaylist(page);
+  await expect(titles(page)).toHaveText(['Primeira Faixa', 'Segunda Faixa', 'Rock Um']);
+  expect(await sharedIds(request, owner)).toHaveLength(2);
+  await page.context().setOffline(false);
+  await expect.poll(() => sharedIds(request, owner)).toEqual(['deezer-1', 'deezer-2', 'deezer-11']);
+  await wake(page);
+  await expect(titles(page)).toHaveText(['Primeira Faixa', 'Segunda Faixa', 'Rock Um']);
+});
+
+test('COLAB-4 AC3: a mudança recusada pelo banco é descartada com aviso', async ({ page, request }) => {
+  const { owner, guest, row } = await couple(request);
+  await open(page, guest);
+  await openPlaylists(page);
+  await expect(sharedRow(page)).toBeVisible();
+  await nav(page, 'Início').click();
+  await page.context().setOffline(true);
+  await addRock(page, /Treino/);
+  // Meanwhile the guest lost access
+  await seed(request, { shared: [{ ...row, guest_id: null, status: 'solo' }] });
+  await page.context().setOffline(false);
+  await expect(page.getByRole('alert').filter({ hasText: 'não foi aceita' })).toContainText('Treino');
+  await openPlaylists(page);
+  await expect(sharedRow(page)).toHaveCount(0);
+  expect(await sharedIds(request, owner)).toHaveLength(2);
+});
+
+test('COLAB-4 AC6: com o convite pendente, ou de volta a só da dona, ela adiciona, move e remove', async ({ page, request }) => {
+  for (const status of ['pending', 'solo'] as const) {
+    const { owner } = await couple(request, status);
+    // "solo" is only shown when the list got as far as an invite: a change to the row marks it
+    if (status === 'solo') {
+      await request.patch(`${MOCK_URL}/rest/v1/shared_playlists?owner_id=eq.${owner.id}`, {
+        headers: { Authorization: `Bearer ${owner.session.access_token}` },
+        data: { name: 'Treino' }
+      });
+    }
+    await page.context().clearCookies();
+    await open(page, owner);
+    await addRock(page, /Treino/);
+    await openPlaylist(page);
+    await page.getByRole('button', { name: 'Reordenar' }).click();
+    await page.getByRole('button', { name: 'Mover Rock Um para cima' }).click();
+    await page.getByRole('button', { name: 'Concluir' }).click();
+    await page.getByRole('button', { name: 'Remover Primeira Faixa da playlist', exact: true }).click();
+    await expect.poll(() => sharedIds(request, owner), { timeout: 15_000 }).toEqual(['deezer-11', 'deezer-2']);
+  }
+});
+
+test('COLAB-4 AC5: a playlist pessoal segue como antes, sem "adicionada por" e sem nada nas tabelas compartilhadas', async ({ page, request }) => {
+  const { user } = await ownerWithPlaylist(request);
+  await open(page, user);
+  await addRock(page, /Treino/);
+  await openPlaylist(page);
+  await page.getByRole('button', { name: 'Remover Primeira Faixa da playlist', exact: true }).click();
+  await expect(titles(page).first()).toHaveText('Segunda Faixa');
+  await expect(page.getByText(/Adicionad. por/)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Desfazer' })).toHaveCount(0);
+  await expect.poll(async () => (await state(request, user)).playlist_tracks.map((t) => t.track_id)).toEqual(['deezer-2', 'deezer-11']);
+  expect((await state(request, user)).shared).toEqual([]);
+});
+
+test('COLAB-4 AC7 INV-COLAB-08: remoção sem rede numa playlist já movida sai também da compartilhada', async ({ page, browser, request }) => {
+  const { user, id } = await ownerWithPlaylist(request);
+  const stamp = user.id.slice(0, 6);
+  await person(request, `Ana ${stamp}`);
+  const other = await device(browser, user);
+  await openPlaylist(other.page);
+  await expect(other.page.getByText('Segunda Faixa')).toBeVisible();
+  await other.page.waitForTimeout(1500);
+  await other.page.route('**/rest/v1/**', (route) => route.abort());
+  await other.page.getByRole('button', { name: 'Remover Primeira Faixa da playlist', exact: true }).click();
+
+  await open(page, user);
+  await openPlaylist(page);
+  await invite(page, `Ana ${stamp}`);
+  await expect.poll(async () => (await state(request, user)).playlists.length).toBe(0);
+  expect((await state(request, user)).shared[0].tracks).toEqual(['deezer-1', 'deezer-2']);
+
+  await other.page.unroute('**/rest/v1/**');
+  await other.page.reload();
+  await expect
+    .poll(async () => (await state(request, user)).shared.find((l) => l.id === id)?.tracks, { timeout: 15_000 })
+    .toEqual(['deezer-2']);
+  expect((await state(request, user)).playlists).toEqual([]);
+  await other.context.close();
+});
+
+test('COLAB-4 AC7 INV-COLAB-08: app fechado no meio do convite não traz de volta a faixa removida', async ({ page, browser, request }) => {
+  const { user } = await ownerWithPlaylist(request);
+  const stamp = user.id.slice(0, 6);
+  await person(request, `Ana ${stamp}`);
+  await open(page, user);
+  await openPlaylist(page);
+  // The app is "closed" right after the invite: the read that would drop the personal copy never happens
+  let invited = false;
+  await page.route('**/rest/v1/**', async (route) => {
+    if (invited) return route.abort();
+    const inviting = route.request().url().includes('rpc/invite_to_playlist') && route.request().method() === 'POST';
+    await route.continue();
+    if (inviting) {
+      await route.request().response();
+      invited = true;
+    }
+  });
+  await invite(page, `Ana ${stamp}`);
+  await expect.poll(async () => (await state(request, user)).shared[0]?.status).toBe('pending');
+  await page.waitForTimeout(1000);
+  const { id } = (await state(request, user)).shared[0];
+  await removeShared(request, user, id, 'deezer-1');
+
+  const again = await device(browser, user);
+  await again.page.waitForTimeout(2500);
+  await page.unroute('**/rest/v1/**');
+  await page.reload();
+  await expect.poll(async () => (await state(request, user)).playlists.length).toBe(0);
+  await page.waitForTimeout(1500);
+  expect((await state(request, user)).shared[0].tracks).toEqual(['deezer-2']);
+  await again.context.close();
+});

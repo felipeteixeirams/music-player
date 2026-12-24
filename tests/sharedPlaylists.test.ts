@@ -2,8 +2,17 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  adderGroups,
+  applyOps,
   collaborativeCount,
+  flushOps,
   inviteProblem,
+  loadOps,
+  nextPosition,
+  planMove,
+  queueOp,
+  saveOps,
+  type TrackOp,
   mergeCopies,
   movedCopies,
   safePlaylistName,
@@ -16,6 +25,9 @@ import {
 import { noticeBody } from '../src/utils/notifications';
 import { createSharedRemote } from '../src/utils/sharedPlaylistsRemote';
 import { RemoteError } from '../src/utils/supabaseRest';
+import { loadDropped, UserDataSync } from '../src/utils/userDataSync';
+import { readSnapshot, writeSnapshot, type UserDataSnapshot } from '../src/utils/userData';
+import type { Remote } from '../src/utils/userDataRemote';
 import type { Track } from '../src/types/music';
 
 const CONFIG = { url: 'https://x.supabase.co', key: 'anon-key' };
@@ -243,4 +255,218 @@ test('COLAB-3 INV-COLAB-09: nome de playlist de outra pessoa com caractere invis
 test('COLAB-3 INV-COLAB-09: o texto do aviso, que traz o nome escrito por outra pessoa, perde os controles de direção', () => {
   const notice = { id: '1', kind: 'colab_invite', createdAt: T0, readAt: null, payload: { body: 'Ana convidou você para "\u202EonierT\u200B".' } };
   assert.equal(noticeBody(notice), 'Ana convidou você para "onierT".');
+});
+
+// ------------------------------------------------------- COLAB-4: editar a duas
+
+const memory = () => {
+  const data = new Map<string, string>();
+  return {
+    getItem: (key: string) => data.get(key) ?? null,
+    setItem: (key: string, value: string) => void data.set(key, value),
+    removeItem: (key: string) => void data.delete(key)
+  };
+};
+
+/** A shared list with the given tracks at the given positions. */
+const edited = (entries: [number, number, string?][], over: Partial<SharedPlaylist> = {}): SharedPlaylist =>
+  list({
+    tracks: entries.map(([n]) => track(n)),
+    trackIds: entries.map(([n]) => `deezer-${n}`),
+    meta: Object.fromEntries(entries.map(([n, position, addedBy], i) => [`deezer-${n}`, { position, addedBy: addedBy ?? ME, addedAt: `2026-12-24T10:00:0${i}+00:00` }])),
+    ...over
+  });
+const order = (l: SharedPlaylist) => l.tracks.map((t) => Number(t.id.replace('deezer-', '')));
+const add = (n: number, position: number, opId = `add-${n}`, addedAt = '2026-12-24T11:00:00+00:00'): TrackOp => ({
+  opId,
+  playlistId: LIST,
+  kind: 'add',
+  track: track(n),
+  position,
+  addedAt
+});
+const removal = (n: number, holdUntil = 0, opId = `remove-${n}`): TrackOp => ({ opId, playlistId: LIST, kind: 'remove', trackId: `deezer-${n}`, holdUntil });
+const moves = (l: SharedPlaylist, from: number, to: number, who: string): TrackOp[] =>
+  planMove(l, from, to).map((m, i) => ({ opId: `${who}-${i}`, playlistId: LIST, kind: 'move', ...m }));
+
+test('COLAB-4 AC1 AC4 INV-COLAB-02: mover grava uma posição fracionária entre as vizinhas; adicionar vai para o fim', () => {
+  const l = edited([[1, 0], [2, 1], [3, 2]]);
+  assert.deepEqual(planMove(l, 2, 1), [{ trackId: 'deezer-3', position: 0.5 }]);
+  assert.deepEqual(planMove(l, 2, 0), [{ trackId: 'deezer-3', position: -1 }]);
+  assert.deepEqual(planMove(l, 0, 2), [{ trackId: 'deezer-1', position: 3 }]);
+  assert.deepEqual(planMove(l, 1, 1), []);
+  assert.equal(nextPosition(l), 3);
+  assert.equal(nextPosition(edited([])), 0);
+});
+
+test('COLAB-4 AC4 INV-COLAB-02: inserções e movimentos das duas convergem na mesma ordem, com o desempate', () => {
+  const start = edited([[1, 0], [2, 1], [3, 2]]);
+  // Both add at the end at once (same position) and each moves a different track
+  const mine = [add(4, nextPosition(start), 'a', '2026-12-24T11:00:01+00:00'), ...moves(start, 2, 0, 'me')];
+  const theirs = [add(5, nextPosition(start), 'b', '2026-12-24T11:00:00+00:00'), ...moves(start, 0, 1, 'ana')];
+  const one = applyOps([start], [...mine, ...theirs], ME)[0];
+  const two = applyOps([start], [...theirs, ...mine], ANA)[0];
+  assert.deepEqual(order(one), order(two));
+  // Equal positions: who was added first comes first
+  assert.ok(order(one).indexOf(5) < order(one).indexOf(4));
+});
+
+test('COLAB-4 AC4 INV-COLAB-02: posições iguais (ou sem espaço entre elas) são renumeradas, e a ordem pedida se mantém', () => {
+  const tied = edited([[1, 0], [2, 1], [3, 1]]);
+  const after = applyOps([tied], moves(tied, 0, 1, 'me'), ME)[0];
+  assert.deepEqual(order(after), [2, 1, 3]);
+  const tight = edited([[1, 1], [2, 1 + Number.EPSILON], [3, 2]]);
+  assert.deepEqual(order(applyOps([tight], moves(tight, 2, 1, 'me'), ME)[0]), [1, 3, 2]);
+});
+
+test('COLAB-4 AC2: cada trecho da lista diz quem adicionou', () => {
+  const l = edited([[1, 0], [2, 1], [3, 2, ANA], [4, 3, 'outra-pessoa']], { names: { [ANA]: 'Ana' } });
+  assert.deepEqual(
+    adderGroups(l, ME).map((g) => [g.label, g.tracks.map((t) => t.id)]),
+    [
+      ['Adicionadas por você', ['deezer-1', 'deezer-2']],
+      ['Adicionada por Ana', ['deezer-3']],
+      ['Adicionada por Alguém', ['deezer-4']]
+    ]
+  );
+});
+
+test('COLAB-4 AC2: desfazer antes do envio devolve a faixa no mesmo lugar e com quem a adicionou', () => {
+  const l = edited([[1, 0, ANA], [2, 1]]);
+  const removed = queueOp([], removal(1, 5000));
+  assert.deepEqual(order(applyOps([l], removed, ME)[0]), [2]);
+  // Putting it back (the "desfazer", or the sheet again) drops the removal instead of writing the track anew
+  assert.deepEqual(queueOp(removed, add(1, 9)), []);
+  // Already sent (or half sent) the removal stays, and the track is written again after it
+  assert.deepEqual(queueOp([{ ...removal(1), tried: true }], add(1, 9)).map((o) => o.kind), ['remove', 'add']);
+});
+
+/** flushOps over a memory queue. */
+function queue(ops: TrackOp[]) {
+  const storage = memory();
+  saveOps(storage, ops);
+  const sent: string[] = [];
+  const refusedOps: string[] = [];
+  const flush = (send: (op: TrackOp) => Promise<void>, now = 1000) =>
+    flushOps({
+      storage,
+      now: () => now,
+      send,
+      onSent: (op) => void sent.push(op.opId),
+      onRefused: (op) => void refusedOps.push(op.opId)
+    });
+  return { storage, sent, refusedOps, flush };
+}
+
+test('COLAB-4 AC3 INV-COLAB-03: sem rede a fila guarda a ordem e reenvia cada operação uma vez só', async () => {
+  const q = queue([add(1, 0), add(2, 1)]);
+  await q.flush(async () => {
+    throw new RemoteError('Sem conexão', 0);
+  });
+  assert.deepEqual(loadOps(q.storage).map((o) => o.opId), ['add-1', 'add-2']);
+  const calls: string[] = [];
+  const send = async (op: TrackOp) => void calls.push(op.opId);
+  await q.flush(send);
+  await q.flush(send);
+  assert.deepEqual(calls, ['add-1', 'add-2']);
+  assert.deepEqual(q.sent, ['add-1', 'add-2']);
+  assert.deepEqual(loadOps(q.storage), []);
+});
+
+test('COLAB-4 AC3 INV-COLAB-03: a recusada pelo banco sai da fila com aviso, e as outras seguem', async () => {
+  const q = queue([add(1, 0), add(2, 1)]);
+  await q.flush(async (op) => {
+    if (op.opId === 'add-1') throw new RemoteError('Falha 403', 403);
+  });
+  assert.deepEqual(q.refusedOps, ['add-1']);
+  assert.deepEqual(q.sent, ['add-2']);
+  assert.deepEqual(loadOps(q.storage), []);
+});
+
+test('COLAB-4 AC2 INV-COLAB-03: a remoção espera o "desfazer" antes de sair, sem segurar o resto', async () => {
+  const q = queue([removal(1, 5000), add(2, 1)]);
+  await q.flush(async () => undefined, 1000);
+  assert.deepEqual(q.sent, ['add-2']);
+  await q.flush(async () => undefined, 6000);
+  assert.deepEqual(q.sent, ['add-2', 'remove-1']);
+});
+
+test('COLAB-4 AC3 INV-COLAB-03: enviar não duplica a faixa, e sem acesso a remoção ou o movimento é recusado', async () => {
+  const ok = fake({});
+  await ok.remote.sendOp(add(1, 4));
+  assert.equal(ok.calls[0].key, 'POST /shared_playlist_tracks');
+  assert.match(ok.calls[0].prefer, /ignore-duplicates/);
+  assert.deepEqual(ok.calls[0].body, [{ playlist_id: LIST, track_id: 'deezer-1', track: track(1), position: 4 }]);
+
+  const move: TrackOp = { opId: 'm', playlistId: LIST, kind: 'move', trackId: 'deezer-1', position: 0.5 };
+  // Nothing changed but the list is still readable: the other one took the track out, and that is not a refusal
+  const there = fake({ 'GET /shared_playlists': () => new Response(JSON.stringify([{ id: LIST }]), { status: 200 }) });
+  await there.remote.sendOp(removal(1));
+  await there.remote.sendOp(move);
+  assert.deepEqual(there.calls.map((c) => c.key), ['DELETE /shared_playlist_tracks', 'GET /shared_playlists', 'PATCH /shared_playlist_tracks', 'GET /shared_playlists']);
+  assert.deepEqual(there.calls[2].body, { position: 0.5 });
+  // No access to the list any more: the database changed nothing, and the person is told
+  const gone = fake({});
+  await assert.rejects(gone.remote.sendOp(removal(1)), (e: RemoteError) => !e.retryable);
+  await assert.rejects(gone.remote.sendOp(move), (e: RemoteError) => !e.retryable);
+});
+
+test('COLAB-4 AC3 INV-COLAB-03: convite não entra na fila de faixas', async () => {
+  const storage = memory();
+  const remote = createSharedRemote(CONFIG, async () => ({ id: ME, token: 'tok' }), (async () => {
+    throw new TypeError('offline');
+  }) as unknown as typeof fetch);
+  await assert.rejects(remote.invite(LIST, ANA));
+  assert.deepEqual(loadOps(storage), []);
+});
+
+test('COLAB-4 AC7 INV-COLAB-08: a faixa que outro aparelho manda para a pessoal durante o envio também vai', async () => {
+  let reads = 0;
+  const { remote } = fake({
+    'GET /playlist_tracks': () => new Response(JSON.stringify((reads++ ? [1, 6] : [1]).map((n) => ({ track: track(n) }))), { status: 200 })
+  });
+  const added = await remote.adopt(LIST, [], () => []);
+  assert.deepEqual(added.map((t) => t.id), ['deezer-1', 'deezer-6']);
+});
+
+test('COLAB-4 AC7 INV-COLAB-08: o convite diz o que já está na compartilhada antes de convidar, e a pessoal da conta é esvaziada depois', async () => {
+  const { calls, remote } = fake({});
+  let before: string[] = [];
+  const ids = await remote.moveAndInvite(personal, ANA, new Set(), (written) => {
+    assert.equal(calls.some((c) => c.key === 'POST /rpc/invite_to_playlist'), false);
+    before = written;
+  });
+  assert.deepEqual(before, ['deezer-1', 'deezer-2']);
+  assert.deepEqual(ids, before);
+  await remote.dropCopied(LIST, ids);
+  await remote.dropPersonal(LIST);
+  assert.deepEqual(calls.slice(-2).map((c) => c.key), ['DELETE /playlist_tracks', 'DELETE /playlists']);
+});
+
+test('COLAB-4 AC7 INV-COLAB-08: remoção ainda não enviada numa playlist já movida é guardada para a compartilhada, sem tocar na pessoal', async () => {
+  const snapshot = (tracks: number[]): UserDataSnapshot => ({
+    favorites: [],
+    playlists: [{ id: 'p', name: 'p', createdAt: 1, tracks: tracks.map(track) }],
+    choices: {},
+    podcasts: []
+  });
+  const storage = memory();
+  writeSnapshot(storage, snapshot([1, 2]));
+  // The personal row is still in the account, already moved: a removal alone must not be "sent" to it
+  let pushes = 0;
+  const remote: Remote = {
+    fetchAll: async () => snapshot([1, 2]),
+    moved: async (ids) => ids,
+    push: async () => void (pushes += 1)
+  };
+  const sync = new UserDataSync({ storage, remote, onApplied: () => undefined, debounceMs: 0 });
+  sync.start();
+  await sync.idle();
+  writeSnapshot(storage, snapshot([2]));
+  sync.notifyChanged();
+  await new Promise((r) => setTimeout(r, 5));
+  await sync.idle();
+  assert.equal(pushes, 0);
+  assert.deepEqual(readSnapshot(storage).playlists, []);
+  assert.deepEqual(loadDropped(storage), { p: ['deezer-1'] });
 });
