@@ -4,8 +4,8 @@
   {
    "id": "COLAB-1",
    "titulo": "Banco das playlists compartilhadas",
-   "fase": "verificando",
-   "faseDesde": "2026-12-24T00:25",
+   "fase": "entregue",
+   "faseDesde": "2026-12-24T00:30",
    "risco": "alto",
    "arquivos": [
     "supabase/migrations/0008_shared_playlists.sql",
@@ -18,8 +18,19 @@
    "spec": "docs/specs/current/collaborative-playlists.spec.md",
    "dep": null,
    "obs": "",
-   "resultado": null,
-   "frente": "Colaborativa"
+   "resultado": {
+    "passou": true,
+    "o_que": "Migração 0008 integrada no branch claude/colab-banco-perfil (sem PR, não está na main). Não aplicada no Supabase.",
+    "evidencia": "700942c: npm test 495 passam e 1 falha já existente na main; revisão e segurança aprovadas na 2a rodada",
+    "naoExercitado": [
+     "Supabase real (PostgREST, SQL Editor, permissões)",
+     "concorrência com duas conexões",
+     "interface e e2e"
+    ]
+   },
+   "frente": "Colaborativa",
+   "rodadasCorrecao": 1,
+   "validacao": "pendente"
   },
   {
    "id": "COLAB-2",
