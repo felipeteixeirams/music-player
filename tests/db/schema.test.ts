@@ -841,3 +841,200 @@ test('COLAB-1 AC2 INV-NOT-02: a 0008 tira de authenticated o que o grant padrão
     await db.exec('delete from public.user_notifications');
   }
 });
+
+// ------------------------------------------------------------------ perfis (0009)
+
+const PHOTO = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
+const AVATAR = '/avatars/open-peeps/peep-01.svg';
+/** The COLAB-1 tests above swap colab_actor_name for stand-ins in the shared database: put the 0009's back. */
+const applyProfiles = () => db.exec(readFileSync('supabase/migrations/0009_profiles.sql', 'utf8'));
+
+const newProfile = (user: string, name: string, photo: string | null = null) =>
+  act(user, `insert into public.profiles (user_id, display_name, photo) values ($1, $2, $3)`, [user, name, photo]);
+
+async function profiles(fn: () => Promise<void>) {
+  try {
+    await fn();
+  } finally {
+    await db.exec('delete from public.profiles');
+  }
+}
+
+type Profile = { user_id: string; display_name: string; code: string; photo: string | null };
+const profileOf = async (user: string) =>
+  (await db.query<Profile>(`select user_id, display_name, code, photo from public.profiles where user_id = $1`, [user])).rows[0];
+
+test('COLAB-2 AC7 INV-PROF-01: logados leem só nome, código e foto; só a própria pessoa grava; anônimo não lê', () =>
+  profiles(async () => {
+    await newProfile(USER_A, 'Ana', AVATAR);
+    const read = await as('authenticated', USER_B, (q) => q.query<Profile>('select user_id, display_name, code, photo from public.profiles'));
+    assert.equal(read.rows.length, 1);
+    await rejects(as('authenticated', USER_B, (q) => q.query('select created_at from public.profiles')), /permission denied/);
+    await rejects(as('authenticated', USER_B, (q) => q.query('select * from public.profiles')), /permission denied/);
+    await rejects(as('anon', null, (q) => q.query('select display_name from public.profiles')), /permission denied/);
+
+    await act(USER_B, `update public.profiles set display_name = 'Falso' where user_id = $1`, [USER_A]);
+    assert.equal((await profileOf(USER_A)).display_name, 'Ana');
+    await rejects(
+      as('authenticated', USER_B, (q) => q.query(`insert into public.profiles (user_id, display_name) values ($1, 'Falso')`, [USER_C])),
+      /row-level security/
+    );
+    await rejects(as('authenticated', USER_A, (q) => q.query('delete from public.profiles')), /permission denied/);
+    await rejects(
+      as('authenticated', USER_A, (q) => q.query('update public.profiles set user_id = $1', [USER_B])),
+      /permission denied/
+    );
+  }));
+
+test('COLAB-2 AC2 INV-PROF-02: o código de 4 dígitos é gerado pelo banco e o cliente não o escolhe nem muda', () =>
+  profiles(async () => {
+    await newProfile(USER_A, 'Ana');
+    const { code } = await profileOf(USER_A);
+    assert.match(code, /^[0-9]{4}$/);
+    await rejects(as('authenticated', USER_A, (q) => q.query(`update public.profiles set code = '0000'`)), /permission denied/);
+    await rejects(
+      as('authenticated', USER_B, (q) => q.query(`insert into public.profiles (user_id, display_name, code) values ($1, 'B', '0000')`, [USER_B])),
+      /permission denied/
+    );
+    await act(USER_A, `update public.profiles set display_name = 'Ana Maria'`);
+    assert.equal((await profileOf(USER_A)).code, code);
+
+    // Even with a grant given back by mistake, the database keeps its own code
+    await db.exec('begin');
+    try {
+      await db.exec('grant insert (code), update (code) on public.profiles to authenticated');
+      await db.exec('set local role authenticated');
+      await db.query(`select set_config('request.jwt.claim.sub', $1, true)`, [USER_A]);
+      await db.query(`update public.profiles set code = $1`, [code === '1234' ? '4321' : '1234']);
+      await db.exec('reset role');
+      assert.equal((await profileOf(USER_A)).code, code);
+    } finally {
+      await db.exec('rollback');
+    }
+
+    const codes = new Set<string>();
+    for (let i = 0; i < 20; i++) {
+      await db.exec('delete from public.profiles');
+      await newProfile(USER_A, 'Ana');
+      codes.add((await profileOf(USER_A)).code);
+    }
+    assert.ok(codes.size > 5, 'o código é sorteado, não fixo');
+  }));
+
+test('COLAB-2 AC1: o nome vai de 1 a 40 caracteres contando os espaços, sem caracteres de controle', () =>
+  profiles(async () => {
+    for (const bad of ['', '   ', 'a'.repeat(41), `a${' '.repeat(40)}`, `${' '.repeat(3000)}a`, 'a\nb', '\t', null]) {
+      await rejects(newProfile(USER_A, bad as string), /check constraint|not-null/);
+    }
+    await newProfile(USER_A, '😀'.repeat(40));
+    await newProfile(USER_B, 'B');
+  }));
+
+test('COLAB-2 AC1 R-5 INV-PROF-01: o banco recusa nome com caractere invisível ou de direção e aceita acentos e emojis', () =>
+  profiles(async () => {
+    const hidden = [
+      0x00ad, 0x034f, 0x061c, 0x115f, 0x1160, 0x180e, 0x200b, 0x200c, 0x200e, 0x200f, 0x202a, 0x202e, 0x2060, 0x2064,
+      0x2066, 0x2069, 0x2800, 0x3164, 0xfeff, 0xffa0, 0xe0041
+    ].map((code) => `Bru${String.fromCodePoint(code)}no`);
+    const joiners = ['Bru\u200Dno', 'Jo\u200Dão', '\u200DAna', 'Ana\u200D', '👨\u200D\u200D👩', '👨 \u200D👩', '\u200D'];
+    for (const bad of [...hidden, ...joiners, '\uFE0F', '\u0301', '\u00A0\u2003', '\uFE0F \u0301']) {
+      await rejects(newProfile(USER_A, bad), /check constraint/);
+    }
+    for (const good of ['João Ávila', 'Jose\u0301', '👨‍👩‍👧', '🏳️‍🌈', '👩🏽‍⚕️', '❤️', '🏴\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F}', 'क्\u200Dष', '김민지']) {
+      await db.exec('delete from public.profiles');
+      await newProfile(USER_A, good);
+      assert.equal((await profileOf(USER_A)).display_name, good);
+    }
+  }));
+
+test('COLAB-2 AC3 INV-PROF-03: a foto é um avatar local ou um JPEG embutido e limitado; URL, SVG enviado e texto grande são recusados', () =>
+  profiles(async () => {
+    for (const bad of [
+      'https://exemplo.test/foto.jpg',
+      '//exemplo.test/foto.jpg',
+      'javascript:alert(1)',
+      '/avatars/open-peeps/../../icon.svg',
+      '/avatars/outra/peep-01.svg',
+      'data:image/svg+xml;base64,PHN2Zz4=',
+      'data:image/png;base64,iVBORw0KGgo=',
+      'data:image/jpeg;base64,PHN2Zz4=',
+      'data:image/jpeg;base64,/9j/<svg>',
+      `data:image/jpeg;base64,/9j/${'A'.repeat(200000)}`,
+      ''
+    ]) {
+      await rejects(newProfile(USER_A, 'Ana', bad), /check constraint/);
+    }
+    await newProfile(USER_A, 'Ana', PHOTO);
+    await act(USER_A, `update public.profiles set photo = $1`, [AVATAR]);
+    await act(USER_A, `update public.profiles set photo = $1`, [`data:image/jpeg;base64,/9j/${'A'.repeat(150000)}`]);
+    await act(USER_A, `update public.profiles set photo = null`);
+  }));
+
+test('COLAB-2 INV-COLAB-06: os avisos passam a levar o nome do perfil (sem e-mail); sem perfil, "Alguém"', () =>
+  colab(() =>
+    profiles(async () => {
+      await applyProfiles();
+      await newShared(USER_A);
+      await invite(USER_A, USER_B);
+      assert.match(String((await notices())[0].payload.body), /^Alguém /);
+      await respond(USER_B, false);
+      await db.exec('delete from public.user_notifications');
+      await newProfile(USER_A, '  Ana  ');
+      await invite(USER_A, USER_B);
+      const [notice] = await notices();
+      assert.match(String(notice.payload.body), /^Ana convidou/);
+      assert.equal(notice.payload.actorName, 'Ana');
+      assert.doesNotMatch(JSON.stringify(notice.payload), /@/);
+    })
+  ));
+
+test('COLAB-2: ninguém chama colab_actor_name pela API, e o perfil é apagado junto com a conta', () =>
+  profiles(async () => {
+    await applyProfiles();
+    for (const role of ['anon', 'authenticated'] as const) {
+      await rejects(as(role, USER_A, (q) => q.query('select public.colab_actor_name($1)', [USER_A])), /permission denied/);
+    }
+    const config = await db.query<{ proconfig: string[] }>(`select proconfig from pg_proc where proname = 'colab_actor_name'`);
+    assert.ok(config.rows[0].proconfig.some((item) => item.startsWith('search_path=')));
+    await db.exec(`insert into auth.users values ('00000000-0000-0000-0000-0000000000dd')`);
+    await newProfile('00000000-0000-0000-0000-0000000000dd', 'Dora');
+    await db.exec(`delete from auth.users where id = '00000000-0000-0000-0000-0000000000dd'`);
+    assert.equal(await profileOf('00000000-0000-0000-0000-0000000000dd'), undefined);
+  }));
+
+test('COLAB-2: 0007+0008+0009 num bloco só, duas vezes, com os grants padrão do Supabase: sem sobra de permissão', async () => {
+  const fresh = new PGlite();
+  try {
+    await fresh.exec(SUPABASE_STUBS);
+    await fresh.exec(`
+      alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
+      alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
+    `);
+    const files = readdirSync('supabase/migrations').filter((name) => name.endsWith('.sql')).sort();
+    const sql = (name: string) => readFileSync(`supabase/migrations/${name}`, 'utf8');
+    for (const file of files.filter((name) => name < '0007')) await fresh.exec(sql(file));
+    const block = files.filter((name) => name >= '0007').map(sql).join('\n');
+    assert.match(block, /public\.profiles/);
+    await fresh.exec(block);
+    await fresh.exec(block);
+
+    const can = async (query: string) => (await fresh.query<{ ok: boolean }>(`select ${query} as ok`)).rows[0].ok;
+    for (const role of ['anon', 'authenticated']) {
+      for (const privilege of ['DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER']) {
+        assert.equal(await can(`has_table_privilege('${role}', 'public.profiles', '${privilege}')`), false, `${role} ${privilege}`);
+      }
+      assert.equal(await can(`has_function_privilege('${role}', 'public.colab_actor_name(uuid)', 'EXECUTE')`), false, role);
+      assert.equal(await can(`has_function_privilege('${role}', 'public.profile_before_write()', 'EXECUTE')`), false, role);
+    }
+    for (const privilege of ['SELECT', 'INSERT', 'UPDATE']) {
+      assert.equal(await can(`has_any_column_privilege('anon', 'public.profiles', '${privilege}')`), false, `anon ${privilege}`);
+    }
+    for (const column of ['code', 'created_at', 'updated_at']) {
+      assert.equal(await can(`has_column_privilege('authenticated', 'public.profiles', '${column}', 'UPDATE')`), false, column);
+      assert.equal(await can(`has_column_privilege('authenticated', 'public.profiles', '${column}', 'INSERT')`), false, column);
+    }
+    assert.equal(await can(`has_column_privilege('authenticated', 'public.profiles', 'created_at', 'SELECT')`), false);
+  } finally {
+    await fresh.close();
+  }
+});

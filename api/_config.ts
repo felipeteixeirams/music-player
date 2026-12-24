@@ -162,6 +162,8 @@ const APP_FEEDBACK_PATHS = ['/app_feedback'];
 const USER_NOTIFICATIONS_PATHS = ['/user_notifications'];
 /** The shared playlists (INV-COLAB-01): without them there is no collaboration; personal playlists are not affected. */
 const SHARED_PLAYLIST_PATHS = ['/shared_playlists', '/shared_playlist_tracks'];
+/** The profiles (COLAB-2): without them the profile sheet says it is unavailable; nothing else breaks. */
+const PROFILE_PATHS = ['/profiles'];
 
 /**
  * What the services say: the public key is accepted, sign-up is closed (the app is by invitation), the e-mail
@@ -225,6 +227,9 @@ export async function checkDeepConfig(env: Env = process.env, fetchImpl: typeof 
           }
           if (!SHARED_PLAYLIST_PATHS.every((path) => path in (spec.paths as object))) {
             out.push(finding('migrations-shared-playlists', 'warn', 'Falta no banco: shared_playlists ou shared_playlist_tracks. Rode supabase/migrations/0008_shared_playlists.sql no SQL Editor; sem ela não há playlists colaborativas (o resto do app segue igual).'));
+          }
+          if (!PROFILE_PATHS.every((path) => path in (spec.paths as object))) {
+            out.push(finding('migrations-profiles', 'warn', 'Falta no banco: profiles. Rode supabase/migrations/0009_profiles.sql no SQL Editor; sem ela não há perfil com nome e foto (o resto do app segue igual).'));
           }
           if (missing.length === 0) {
             out.push(

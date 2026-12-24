@@ -1,6 +1,6 @@
 # Especificação: playlists colaborativas (esboço revisado)
 
-Status: **decidida em 2026-12-23, implementação em etapas**: feitos a caixa de avisos (fase 0) e o banco (COLAB-1, 2026-12-24, migração `0008` ainda por aplicar no Supabase); sem interface. Primeira versão em 2026-11-02; **revisada no mesmo dia com as decisões do usuário** (seção abaixo). Pertence ao master [Contas e dados](../../masters/accounts-and-data.md). Rótulos de evidência: 🔎 lido no código deste repositório; 📖 fonte externa; 💭 hipótese ou estimativa minha, não medida.
+Status: **decidida em 2026-12-23, implementação em etapas**: feitos a caixa de avisos (fase 0), o banco (COLAB-1) e o perfil (COLAB-2), os dois em 2026-12-24 e com as migrações `0008` e `0009` ainda por aplicar no Supabase; a colaboração ainda não tem interface. Primeira versão em 2026-11-02; **revisada no mesmo dia com as decisões do usuário** (seção abaixo). Pertence ao master [Contas e dados](../../masters/accounts-and-data.md). Rótulos de evidência: 🔎 lido no código deste repositório; 📖 fonte externa; 💭 hipótese ou estimativa minha, não medida.
 
 ## Objetivo
 
@@ -68,6 +68,15 @@ A fila da esteira é local; esta seção é a cópia durável dos cartões. Todo
 - **AC5** O sistema SHALL oferecer a biblioteca Open Peeps com os arquivos no repositório; IF a licença CC0 não for confirmada no arquivo de licença da fonte THEN o trabalho SHALL parar e perguntar.
 - **AC6** O sistema SHALL mostrar a imagem genérica a quem não escolheu foto, e ela não conta como perfil completo.
 - **AC7** O sistema SHALL expor aos demais logados só nome, código e foto, nunca e-mail; só a própria pessoa altera o seu perfil.
+
+**Como ficou (2026-12-24, migração `supabase/migrations/0009_profiles.sql`):**
+
+- `profiles` (`user_id`, `display_name`, `code`, `photo`): logados leem essas quatro colunas de todos; cada um cria e altera o próprio; sem exclusão pelo app. Invariantes INV-PROF-01 a 03 no master.
+- A foto é gravada na própria linha, como JPEG em data URL (sem Supabase Storage), ou é o caminho de um avatar do app. O app só grava JPEG, mesmo quando a origem é PNG ou WebP (a transparência vira branco).
+- O nome não aceita caracteres invisíveis ou de direção (o U+200D só entre emojis ou letras de escritas que o usam) e precisa de ao menos um caractere que apareça; app e banco aplicam a mesma regra (INV-PROF-01).
+- `colab_actor_name` passa a devolver o nome do perfil, sem o código.
+- Avatares: 24 desenhos Open Peeps em `public/avatars/open-peeps/`. A licença CC0 1.0 foi lida no arquivo `LICENSE` do pacote `@dicebear/open-peeps` 9.4.3 (o openpeeps.com não abriu); detalhes em `public/avatars/README.md`.
+- A foto do serviço de login (L3) não se aplica: o login é por código no e-mail e não traz foto.
 
 ### COLAB-3: convidar, aceitar e recusar (depende de COLAB-1 e COLAB-2)
 

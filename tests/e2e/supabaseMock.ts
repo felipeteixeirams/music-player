@@ -97,6 +97,30 @@ const KEYS: Record<keyof UserStore, string[]> = {
 let nextHistoryId = 1;
 let nextFeedbackId = 1;
 const stores = new Map<string, UserStore>();
+/** Profiles are read by every signed-in person, so they are one table for all, not one per account. */
+const profiles = new Map<string, Row>();
+const PUBLIC_PROFILE = ['user_id', 'display_name', 'code', 'photo'];
+
+function handleProfiles(method: string, params: URLSearchParams, userId: string, body: unknown): { status: number; body?: unknown } {
+  const shown = (row: Row) => Object.fromEntries(PUBLIC_PROFILE.map((column) => [column, row[column]]));
+  if (method === 'GET') return { status: 200, body: [...profiles.values()].filter((row) => matches(row, params)).map(shown) };
+  if (method === 'PATCH') {
+    // Like the row-level security: only one's own row can change
+    const row = profiles.get(userId);
+    if (!row || !matches(row, params)) return { status: 200, body: [] };
+    Object.assign(row, body as Row);
+    return { status: 200, body: [shown(row)] };
+  }
+  if (method === 'POST') {
+    const [input] = body as Row[];
+    if (input.user_id !== userId) return { status: 403, body: { code: '42501' } };
+    if (profiles.has(userId)) return { status: 409, body: { code: '23505' } };
+    const row = { ...input, code: String(Math.floor(Math.random() * 10000)).padStart(4, '0') };
+    profiles.set(userId, row);
+    return { status: 201, body: [shown(row)] };
+  }
+  return { status: 405 };
+}
 const storeOf = (userId: string): UserStore => {
   let store = stores.get(userId);
   if (!store) {
@@ -202,7 +226,7 @@ export function startMockSupabase(port = MOCK_PORT) {
     const url = new URL(req.url ?? '/', MOCK_URL);
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Headers', '*');
-    res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS');
+    res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
     const send = (status: number, body: unknown = {}) => {
       res.writeHead(status, { 'Content-Type': 'application/json' });
       res.end(status === 204 ? undefined : JSON.stringify(body));
@@ -218,12 +242,18 @@ export function startMockSupabase(port = MOCK_PORT) {
 
       // What the account holds, for the tests to check: GET /__state/<user id>
       if (url.pathname.startsWith('/__state/')) {
-        const store = storeOf(url.pathname.slice('/__state/'.length));
-        return send(200, Object.fromEntries(Object.entries(store).map(([table, rows]) => [table, sortRows(table as keyof UserStore, [...rows.values()])])));
+        const id = url.pathname.slice('/__state/'.length);
+        const state = Object.fromEntries(Object.entries(storeOf(id)).map(([table, rows]) => [table, sortRows(table as keyof UserStore, [...rows.values()])]));
+        const profile = profiles.get(id);
+        return send(200, { ...state, profiles: profile ? [profile] : [] });
       }
       if (url.pathname.startsWith('/rest/v1/')) {
         const table = url.pathname.slice('/rest/v1/'.length) as keyof UserStore;
         if (!caller) return send(401, { msg: 'invalid JWT' });
+        if (url.pathname === '/rest/v1/profiles') {
+          const result = handleProfiles(req.method ?? 'GET', url.searchParams, caller.id, body);
+          return send(result.status, result.body);
+        }
         if (!(table in KEYS)) return send(404, { msg: 'unknown table' });
         const result = handleRest(req.method ?? 'GET', table, url.searchParams, caller.id, body);
         return send(result.status, result.body);
