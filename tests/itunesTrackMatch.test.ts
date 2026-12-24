@@ -34,3 +34,25 @@ test('INV-CAT-07: acento, caixa e pontuação não atrapalham a comparação de 
     'https://is1.mzstatic.com/a/250x250bb.jpg'
   );
 });
+
+test('INV-CAT-07: só os 12 primeiros caracteres normalizados do título contam', () => {
+  // "like an ange" são os 12 primeiros: o resto do título não precisa casar
+  assert.equal(
+    pickItunesCover([song('Filhos de Jah', 'Like An Angel (Remix)')], 'Like An Angel Live', 'Filhos de Jah'),
+    'https://is1.mzstatic.com/image/thumb/Music/x/250x250bb.jpg'
+  );
+  // a diferença aparece dentro dos 12 primeiros: não casa
+  assert.equal(pickItunesCover([song('Filhos de Jah', 'Like Angel')], 'Like An Angel Live', 'Filhos de Jah'), null);
+});
+
+test('INV-CAT-07: diferença no 13.º caractere não impede o casamento (só os 12 primeiros valem)', () => {
+  assert.equal(
+    pickItunesCover([song('Artista Um', 'Abcdefghijklz')], 'Abcdefghijkl1', 'Artista Um'),
+    'https://is1.mzstatic.com/image/thumb/Music/x/250x250bb.jpg'
+  );
+});
+
+test('INV-CAT-07: diferença no 12.º caractere impede o casamento', () => {
+  assert.equal(pickItunesCover([song('Artista Um', 'Abcdefghijkz')], 'Abcdefghijkl', 'Artista Um'), null);
+});
+
