@@ -3,7 +3,7 @@ import test from 'node:test';
 import type { Track } from '../src/types/music';
 import { readSnapshot, readSyncFlag, writeSnapshot, writeSyncFlag, type SnapshotDiff, type UserDataSnapshot } from '../src/utils/userData';
 import { createRemote, RemoteError, type Remote } from '../src/utils/userDataRemote';
-import { UserDataSync } from '../src/utils/userDataSync';
+import { loadUnsent, sentTracks, UserDataSync } from '../src/utils/userDataSync';
 import { PODCAST_FOLLOWS_KEY } from '../src/utils/podcastFollows';
 
 const track = (n: number): Track => ({
@@ -256,3 +256,172 @@ test('INV-POD-06: sem as tabelas de podcast (migração ainda não aplicada) o r
 function emptyDiff() {
   return { favoriteUpserts: [], favoriteRemovals: [], playlistUpserts: [], playlistRemovals: [], playlistTrackUpserts: [], playlistTrackRemovals: [], choiceUpserts: [], choiceRemovals: [], podcastUpserts: [], podcastRemovals: [] };
 }
+
+// ------------------------------------------------------- playlists que saíram da conta (COLAB-3)
+
+const playlist = (id: string, tracks: number[], name = id) => ({ id, name, createdAt: 1, tracks: tracks.map(track) });
+const shape = (s: UserDataSnapshot) => s.playlists.map((p) => [p.id, p.tracks.map((t) => t.id.replace('deezer-', '')).join()]);
+const unsent = (storage: ReturnType<typeof memoryStorage>) => loadUnsent(storage).map((p) => [p.id, p.tracks.map((t) => t.id.replace('deezer-', '')).join()]);
+const settle = async (sync: UserDataSync) => {
+  await new Promise((r) => setTimeout(r, 5));
+  await sync.idle();
+};
+
+/** An account like the real one: the push goes table by table, stops at the first refusal, and a track needs its playlist. */
+function account(initial: UserDataSnapshot) {
+  const state = { data: structuredClone(initial), moved: [] as string[], refuse: null as ((diff: SnapshotDiff) => boolean) | null, pushes: 0, offline: false };
+  const remote: Remote = {
+    async fetchAll() {
+      if (state.offline) throw new RemoteError('Sem conexão', 0);
+      return structuredClone(state.data);
+    },
+    async moved(ids) {
+      return ids.filter((id) => state.moved.includes(id));
+    },
+    async push(diff) {
+      state.pushes += 1;
+      const { data } = state;
+      for (const p of diff.playlistUpserts) {
+        const there = data.playlists.find((x) => x.id === p.id);
+        if (there) there.name = p.name;
+        else data.playlists.push({ ...p, tracks: [] });
+      }
+      if (diff.playlistTrackUpserts.some((t) => !data.playlists.some((p) => p.id === t.playlistId))) throw new RemoteError('Falha 403', 403);
+      if (state.refuse?.(diff)) throw new RemoteError('Falha 400', 400);
+      for (const t of diff.playlistTrackUpserts) {
+        const p = data.playlists.find((x) => x.id === t.playlistId)!;
+        p.tracks = p.tracks.filter((x) => x.id !== t.track.id);
+        p.tracks.splice(t.position, 0, t.track);
+      }
+      data.favorites.push(...diff.favoriteUpserts);
+      for (const r of diff.playlistTrackRemovals) {
+        const p = data.playlists.find((x) => x.id === r.playlistId);
+        if (p) p.tracks = p.tracks.filter((t) => !r.trackIds.includes(t.id));
+      }
+      data.favorites = data.favorites.filter((t) => !diff.favoriteRemovals.includes(t.id));
+      data.playlists = data.playlists.filter((p) => !diff.playlistRemovals.includes(p.id));
+    }
+  };
+  return { state, remote };
+}
+
+async function synced(initial: UserDataSnapshot) {
+  const storage = memoryStorage();
+  writeSnapshot(storage, initial);
+  const { state, remote } = account(initial);
+  const open = () => new UserDataSync({ storage, remote, onApplied: () => undefined, debounceMs: 0 });
+  const sync = open();
+  sync.start();
+  await sync.idle();
+  return { storage, state, sync, open };
+}
+
+test('COLAB-3 INV-COLAB-08 N-1: aparelho parado, sem pendência, não guarda nada da playlist que saiu da conta', async () => {
+  const t = await synced(snap({ playlists: [playlist('p', [1, 2])] }));
+  t.state.data.playlists = [];
+  t.state.moved = ['p'];
+  t.sync.refresh();
+  await t.sync.idle();
+  assert.deepEqual(shape(readSnapshot(t.storage)), []);
+  assert.deepEqual(unsent(t.storage), []);
+});
+
+test('COLAB-3 INV-COLAB-08 INV-DATA-02 N-2: a recusa de uma playlist que saiu da conta não descarta a outra playlist nem o favorito', async () => {
+  const t = await synced(snap({ favorites: [track(1)], playlists: [playlist('p', [1, 2]), playlist('q', [1])] }));
+  // Elsewhere: "p" was moved, and another device put a track in "q" and a favorite
+  t.state.data.playlists = [playlist('q', [1, 7])];
+  t.state.data.favorites.push(track(8));
+  t.state.moved = ['p'];
+
+  writeSnapshot(t.storage, snap({ favorites: [track(1), track(9)], playlists: [playlist('p', [1, 2, 3]), playlist('q', [1, 4])] }));
+  t.sync.notifyChanged();
+  await settle(t.sync);
+
+  assert.deepEqual(shape(t.state.data), [['q', '1,4,7']]);
+  assert.deepEqual(ids(t.state.data), ['deezer-1', 'deezer-8', 'deezer-9']);
+  assert.deepEqual(shape(readSnapshot(t.storage)), [['q', '1,4,7']]);
+  assert.deepEqual(ids(readSnapshot(t.storage)), ['deezer-1', 'deezer-8', 'deezer-9']);
+  assert.deepEqual(unsent(t.storage), [['p', '3']], 'só a faixa que a conta não recebeu fica à parte');
+  assert.equal(readSyncFlag(t.storage), null);
+});
+
+test('COLAB-3 INV-COLAB-08 N-1: reaberto com pendência, o aparelho não recria a playlist movida e guarda só o que não enviou', async () => {
+  const t = await synced(snap({ playlists: [playlist('p', [1, 2])] }));
+  t.sync.dispose();
+  t.state.data.playlists = [];
+  t.state.moved = ['p'];
+  writeSnapshot(t.storage, snap({ favorites: [track(9)], playlists: [playlist('p', [2, 3])] }));
+  writeSyncFlag(t.storage, 'local');
+  const again = t.open();
+  again.start();
+  await again.idle();
+  assert.deepEqual(shape(t.state.data), []);
+  assert.deepEqual(ids(t.state.data), ['deezer-9']);
+  assert.deepEqual(unsent(t.storage), [['p', '3']]);
+  assert.deepEqual(shape(readSnapshot(t.storage)), []);
+});
+
+test('COLAB-3 INV-COLAB-08 N-1: renomear a playlist já movida não a recria na conta', async () => {
+  const t = await synced(snap({ playlists: [playlist('p', [1, 2])] }));
+  t.state.data.playlists = [];
+  t.state.moved = ['p'];
+  writeSnapshot(t.storage, snap({ playlists: [playlist('p', [1, 2], 'Outro nome')] }));
+  t.sync.notifyChanged();
+  await settle(t.sync);
+  assert.equal(t.state.pushes, 0);
+  assert.deepEqual(shape(readSnapshot(t.storage)), []);
+  assert.deepEqual(unsent(t.storage), []);
+});
+
+test('COLAB-3 INV-DATA-02 N-2: sem rede depois da recusa, nada sai do aparelho e a marca fica até a próxima tentativa', async () => {
+  const t = await synced(snap({ playlists: [playlist('p', [1])] }));
+  t.state.data.playlists = [];
+  t.state.moved = ['p'];
+  t.state.offline = true;
+  writeSnapshot(t.storage, snap({ favorites: [track(9)], playlists: [playlist('p', [1, 3])] }));
+  t.sync.notifyChanged();
+  await settle(t.sync);
+  assert.equal(readSyncFlag(t.storage), 'local');
+  assert.deepEqual(shape(readSnapshot(t.storage)), [['p', '1,3']]);
+
+  t.state.offline = false;
+  t.sync.refresh();
+  await t.sync.idle();
+  assert.deepEqual(ids(t.state.data), ['deezer-9']);
+  assert.deepEqual(unsent(t.storage), [['p', '3']]);
+});
+
+test('COLAB-3 N-2: uma recusa por limite, depois de separar a playlist que saiu, ainda termina no estado da conta', async () => {
+  const t = await synced(snap({ playlists: [playlist('p', [1])] }));
+  t.state.data.playlists = [];
+  t.state.moved = ['p'];
+  t.state.refuse = (diff) => diff.favoriteUpserts.length > 0;
+  writeSnapshot(t.storage, snap({ favorites: [track(9)], playlists: [playlist('p', [1, 3])] }));
+  t.sync.notifyChanged();
+  await settle(t.sync);
+  assert.deepEqual(ids(readSnapshot(t.storage)), []);
+  assert.deepEqual(unsent(t.storage), [['p', '3']]);
+  assert.equal(readSyncFlag(t.storage), null);
+  assert.equal(t.state.pushes, 2);
+});
+
+test('COLAB-3 INV-COLAB-08: sem registro do que foi enviado (versão anterior do app), só há o que adotar se há pendência', () => {
+  const storage = memoryStorage();
+  assert.deepEqual([...sentTracks(storage, playlist('p', [1]))], ['deezer-1']);
+  writeSyncFlag(storage, 'local');
+  assert.deepEqual([...sentTracks(storage, playlist('p', [1]))], []);
+});
+
+test('COLAB-3 INV-COLAB-08: moved diz quais playlists já são compartilhadas (com convite feito); sem a migração, nenhuma', async () => {
+  const at = '2026-12-24T00:00:00Z';
+  const rows = [
+    { id: 'a', status: 'pending', created_at: at, updated_at: at },
+    { id: 'b', status: 'solo', created_at: at, updated_at: at },
+    { id: 'c', status: 'solo', created_at: at, updated_at: '2026-12-25T00:00:00Z' }
+  ];
+  const { fetchImpl } = recordingFetch(() => new Response(JSON.stringify(rows)));
+  assert.deepEqual(await createRemote(config, user, fetchImpl).moved!(['a', 'b', 'c']), ['a', 'c']);
+  const answering = (status: number) => createRemote(config, user, recordingFetch(() => new Response('{}', { status })).fetchImpl).moved!(['a']);
+  assert.deepEqual(await answering(404), []);
+  await assert.rejects(answering(503), (e: RemoteError) => e.retryable);
+});

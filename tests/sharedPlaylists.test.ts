@@ -198,6 +198,18 @@ test('COLAB-3 AC8 INV-COLAB-08 R-2: a faixa posta na cópia durante o envio tamb
   assert.equal(calls.filter((c) => c.key === 'POST /shared_playlist_tracks').length, 2);
 });
 
+test('COLAB-3 AC8 INV-COLAB-08 N-3: a faixa tirada no aparelho e ainda na conta não volta no convite nem na leitura seguinte', async () => {
+  const { calls, remote } = fake({
+    'GET /playlist_tracks': () => new Response(JSON.stringify([{ track: track(1) }, { track: track(3) }, { track: track(4) }]), { status: 200 })
+  });
+  const removed = new Set(['deezer-3']);
+  await remote.moveAndInvite(personal, ANA, removed);
+  const rows = calls.find((c) => c.key === 'POST /shared_playlist_tracks')!.body as { track_id: string }[];
+  assert.deepEqual(rows.map((r) => r.track_id), ['deezer-1', 'deezer-2', 'deezer-4']);
+  const added = await remote.adopt(LIST, ['deezer-1'], () => [], removed);
+  assert.deepEqual(added.map((t) => t.id), ['deezer-4']);
+});
+
 test('COLAB-3 AC8 INV-COLAB-08 R-1: as faixas de cópias que saíram do aparelho se somam, sem repetir', () => {
   const merged = mergeCopies([personal], [{ ...personal, tracks: [track(2), track(3)] }]);
   assert.equal(merged.length, 1);

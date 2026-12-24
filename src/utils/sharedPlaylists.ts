@@ -122,7 +122,7 @@ export function partnerLabel(list: SharedPlaylist): string | undefined {
  * True when the list got as far as an invite. An upload that failed before it is still as it was created: the
  * database only touches `updated_at` when the row changes, which the invite does.
  */
-export const wasInvited = (list: SharedPlaylist): boolean => list.status !== 'solo' || list.updatedAt !== list.createdAt;
+export const wasInvited = (list: Pick<SharedPlaylist, 'status' | 'createdAt' | 'updatedAt'>): boolean => list.status !== 'solo' || list.updatedAt !== list.createdAt;
 
 /**
  * Personal playlists that are a leftover of one already moved (another device of the account put it back), with

@@ -84,10 +84,11 @@ export function createSharedRemote(
     /**
      * Sends to the shared list everything the personal copy still has, in the account and on the device, before the
      * copy goes (INV-COLAB-08). The device is read again after each send: a track put in meanwhile goes too. When
-     * this resolves, what `local` answers is all there.
+     * this resolves, what `local` answers is all there. `removed`: taken out on the device, though the account may
+     * still have them.
      */
-    async adopt(playlistId: string, there: string[], local: () => Track[]): Promise<Track[]> {
-      const sent = new Set(there);
+    async adopt(playlistId: string, there: string[], local: () => Track[], removed: ReadonlySet<string> = new Set()): Promise<Track[]> {
+      const sent = new Set([...there, ...removed]);
       const account = await accountTracks(playlistId);
       const added: Track[] = [];
       for (;;) {
@@ -174,14 +175,15 @@ export function createSharedRemote(
 
     /**
      * Turns a personal playlist into a shared one with the same id and invites (L10). The personal one is not touched
-     * here: the caller removes it only when this resolves, so a refusal or a lost network loses nothing.
+     * here: the caller removes it only when this resolves, so a refusal or a lost network loses nothing. `removed`:
+     * taken out on the device, though the account may still have them.
      */
-    async moveAndInvite(playlist: Playlist, to: string): Promise<void> {
+    async moveAndInvite(playlist: Playlist, to: string, removed: ReadonlySet<string> = new Set()): Promise<void> {
       const me = await userId();
       const id = playlist.id;
       // Always read: a change pending on the device can be about anything else (INV-COLAB-08)
       const known = new Set(playlist.tracks.map((t) => t.id));
-      const tracks = [...playlist.tracks, ...(await accountTracks(id)).filter((t) => !known.has(t.id))];
+      const tracks = [...playlist.tracks, ...(await accountTracks(id)).filter((t) => !known.has(t.id) && !removed.has(t.id))];
 
       let created = false;
       try {
