@@ -171,8 +171,8 @@
   {
    "id": "COLAB-5",
    "titulo": "Remover, sair, excluir e liberar",
-   "fase": "decisao",
-   "faseDesde": "2026-12-23T23:44",
+   "fase": "pronto",
+   "faseDesde": "2026-12-24T19:51",
    "risco": "alto",
    "arquivos": [
     "supabase/migrations/0010_shared_playlists_release.sql",
