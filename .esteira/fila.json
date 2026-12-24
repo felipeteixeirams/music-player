@@ -4,8 +4,8 @@
   {
    "id": "COLAB-1",
    "titulo": "Banco das playlists compartilhadas",
-   "fase": "pronto",
-   "faseDesde": "2026-12-23T23:44",
+   "fase": "verificando",
+   "faseDesde": "2026-12-24T00:25",
    "risco": "alto",
    "arquivos": [
     "supabase/migrations/0008_shared_playlists.sql",
