@@ -121,8 +121,8 @@
   {
    "id": "COLAB-4",
    "titulo": "Editar a playlist a duas",
-   "fase": "pronto",
-   "faseDesde": "2026-12-24T18:56",
+   "fase": "entregue",
+   "faseDesde": "2026-12-24T19:41",
    "risco": "alto",
    "arquivos": [
     "src/components/AddToPlaylistSheet.tsx",
@@ -146,9 +146,27 @@
    ],
    "spec": "docs/specs/current/collaborative-playlists.spec.md",
    "dep": "COLAB-3",
-   "obs": "",
-   "resultado": null,
-   "frente": "Colaborativa"
+   "obs": "só no branch claude/colab-banco-perfil; não ir à main sem COLAB-5. userDataSync.ts fora da lista do cartão, incluído pelo AC7 da spec. Revisão: R-1 e R-2 (P2) corrigidos e aprovados. P3 abertos: corrida ao excluir a sobra com dois aparelhos (falta nas janelas conhecidas do INV-COLAB-08); linha pessoal vazia pode reaparecer até a releitura; posição da faixa adotada; fila com armazenamento cheio; sem reenvio após 5xx; faixa inválida ignorada em silêncio. Segurança (baixas): envio não preso ao usuário se a conta trocar no meio; linhas inválidas contam nas 500; renumeração em até 500 PATCH. Fora do cartão: botão 'Salvo' do player (ExpandedPlayer.tsx) ignora listas compartilhadas. Desfazer: git revert 2652203..55e59c1 no branch de trabalho.",
+   "resultado": {
+    "passou": true,
+    "o_que": "Editar a playlist a duas no branch claude/colab-banco-perfil (55e59c1); NÃO está na main. Sem SQL novo.",
+    "evidencia": "55e59c1: npm test 578 passam, 0 falhas; lint limpo; e2e 217 passam, 1 falha anterior (playlist-suggestions:4); check-bundle ok; revisão e segurança aprovadas",
+    "naoExercitado": [
+     "Supabase real (RLS, DELETE/PATCH com return=representation, gatilhos, delete_shared_playlist da sobra): só mock",
+     "iPhone, PWA e navegador em aparelho",
+     "revisão visual (espaçamento de 'Adicionada por' e posição do 'Desfazer')",
+     "envio da fila ao sair da tela",
+     "teto de 500 faixas além do texto do aviso",
+     "renumeração de lista grande (até 500 PATCH)",
+     "cache de lista da versão COLAB-3, sem posições",
+     "exclusão e recriação da sobra sem convite em e2e com dois aparelhos",
+     "convite concorrente de dois aparelhos da mesma conta",
+     "CI (job checks): sem PR nem push na main"
+    ]
+   },
+   "frente": "Colaborativa",
+   "rodadasCorrecao": 1,
+   "validacao": "pendente"
   },
   {
    "id": "COLAB-5",
