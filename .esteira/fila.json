@@ -172,8 +172,8 @@
   {
    "id": "AVISOS-1",
    "titulo": "Consertar a caixa de avisos",
-   "fase": "integracao",
-   "faseDesde": "2026-12-24T01:25",
+   "fase": "entregue",
+   "faseDesde": "2026-12-24T01:42",
    "risco": "alto",
    "arquivos": [
     "src/utils/notifications.ts",
@@ -190,8 +190,19 @@
    "spec": "docs/specs/current/notifications-fix.spec.md",
    "dep": null,
    "obs": "escopo: falhas-conhecidas esvaziada de propósito (AC6)",
-   "resultado": null,
-   "frente": "Colaborativa"
+   "resultado": {
+    "passou": true,
+    "o_que": "Caixa de avisos consertada e publicada na main. Sem SQL novo.",
+    "evidencia": "npm test 523 passam, 0 falhas; lint limpo; e2e 174/174 numa rodada completa (3 rodadas anteriores com 1 teste instavel cada); revisao e seguranca aprovadas",
+    "naoExercitado": [
+     "Supabase real",
+     "iPhone e navegador real",
+     "aviso gerado por colaboracao ate a tela",
+     "releitura ao voltar ao primeiro plano"
+    ]
+   },
+   "frente": "Colaborativa",
+   "validacao": "pendente"
   }
  ]
 }
