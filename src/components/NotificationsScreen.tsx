@@ -2,14 +2,77 @@ import React, { useEffect, useState } from 'react';
 import { Bell } from 'lucide-react';
 import { useNotifications } from '../context/NotificationsContext';
 import { noticeBody, noticeTitle } from '../utils/notifications';
+import { usePlaylists } from '../context/PlaylistsContext';
+import { ProfileGate } from './InviteSheet';
 
 const dateFormat = new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+/**
+ * The invites waiting for this person (COLAB-3), from `pending_invites()` read now: the notice of an invite stays in the
+ * box after it is answered, so it never offers "Aceitar" by itself. All names are other people's text, shown as text.
+ */
+const InviteCards: React.FC<{ onResult: (message: string) => void; result: string }> = ({ onResult, result }) => {
+  const { invites, me, refreshShared, respondInvite } = usePlaylists();
+  const [fresh, setFresh] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [needsProfile, setNeedsProfile] = useState<string | null>(null);
+
+  useEffect(() => {
+    void refreshShared().then(setFresh);
+  }, [refreshShared]);
+
+  const answer = async (playlistId: string, accept: boolean) => {
+    setBusy(true);
+    onResult('');
+    const problem = await respondInvite(playlistId, accept);
+    setBusy(false);
+    onResult(problem ?? (accept ? 'Convite aceito. A playlist está em Playlists.' : 'Convite recusado.'));
+  };
+
+  const mine = fresh ? invites.filter((invite) => invite.guestId === me) : [];
+  return (
+    <div className="px-4 space-y-2">
+      {mine.map((invite) => (
+        <div key={invite.playlistId} className="rounded-card bg-fill-tertiary px-4 py-3">
+          <p className="break-words text-[16px] font-semibold text-label">
+            {invite.ownerName} convidou você para "{invite.name}" ({invite.trackCount} {invite.trackCount === 1 ? 'faixa' : 'faixas'}).
+          </p>
+          <div className="mt-2 flex gap-2">
+            {/* Accepting needs a name and a photo (AC2); declining does not */}
+            <button type="button" disabled={busy} onClick={() => setNeedsProfile(invite.playlistId)} className="flex-1 min-h-[44px] rounded-card bg-accent text-[15px] font-semibold text-white disabled:opacity-40">
+              Aceitar
+            </button>
+            <button type="button" disabled={busy} onClick={() => void answer(invite.playlistId, false)} className="flex-1 min-h-[44px] rounded-card bg-elevated text-[15px] font-medium text-label disabled:opacity-40">
+              Recusar
+            </button>
+          </div>
+        </div>
+      ))}
+      {result && (
+        <p role="status" className="text-center text-[13px] text-label-secondary">
+          {result}
+        </p>
+      )}
+      {needsProfile && (
+        <ProfileGate
+          onComplete={() => {
+            const id = needsProfile;
+            setNeedsProfile(null);
+            void answer(id, true);
+          }}
+          onClose={() => setNeedsProfile(null)}
+        />
+      )}
+    </div>
+  );
+};
 
 /**
  * The notice box (INV-NOT-02): what came since the last visit is marked "Novo" while the screen is open, and everything
  * is marked as read as soon as the screen opens. Without the table in the database it says so, and the app goes on.
  */
 export const NotificationsScreen: React.FC = () => {
+  const [result, setResult] = useState('');
   const { notices, status, markAllRead } = useNotifications();
   const [fresh, setFresh] = useState<Set<string>>(() => new Set());
   const [captured, setCaptured] = useState(false);
@@ -34,9 +97,12 @@ export const NotificationsScreen: React.FC = () => {
     );
   }
 
+  const invites = <InviteCards result={result} onResult={setResult} />;
+
   if (notices.length === 0) {
     return (
       <div className="px-4 py-10 text-center space-y-2">
+        {invites}
         <Bell className="mx-auto h-8 w-8 text-label-tertiary" aria-hidden="true" />
         <p className="text-[15px] text-label-secondary">Nenhum aviso por enquanto.</p>
       </div>
@@ -44,7 +110,9 @@ export const NotificationsScreen: React.FC = () => {
   }
 
   return (
-    <ul className="px-4 py-2 space-y-2" aria-label="Avisos">
+    <div className="space-y-2 pt-2">
+    {invites}
+    <ul className="px-4 pb-2 space-y-2" aria-label="Avisos">
       {notices.map((notice) => (
         <li key={notice.id} className="rounded-card bg-fill-tertiary px-4 py-3">
           <div className="flex items-start gap-3">
@@ -58,5 +126,6 @@ export const NotificationsScreen: React.FC = () => {
         </li>
       ))}
     </ul>
+    </div>
   );
 };

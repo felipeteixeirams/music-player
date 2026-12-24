@@ -18,9 +18,12 @@ export function noticeTitle(notice: AppNotification): string {
   return title || 'Aviso';
 }
 
+/** Characters that turn the text around or show nothing: the body quotes a name another person wrote (INV-COLAB-09). */
+const HIDDEN_IN_BODY = /[\u061C\u200B\u200E\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g;
+
 /** The text under the title, if the server sent one. */
 export function noticeBody(notice: AppNotification): string {
-  return typeof notice.payload.body === 'string' ? notice.payload.body.trim() : '';
+  return typeof notice.payload.body === 'string' ? notice.payload.body.replace(HIDDEN_IN_BODY, '').trim() : '';
 }
 
 /** Turns the database rows into notices the app uses; a row that does not fit is dropped, not shown broken. */

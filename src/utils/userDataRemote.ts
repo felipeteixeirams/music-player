@@ -2,6 +2,7 @@ import type { PodcastShowSummary, Track } from '../types/music';
 import type { Playlist } from './playlists';
 import type { SnapshotDiff, UserDataSnapshot } from './userData';
 
+import { wasInvited, type SharedPlaylist } from './sharedPlaylists';
 import { createRestCaller, RemoteError, type RestConfig } from './supabaseRest';
 
 export { RemoteError };
@@ -13,6 +14,8 @@ export type RemoteSnapshot = UserDataSnapshot & { podcastsMissing?: true };
 export interface Remote {
   fetchAll(): Promise<RemoteSnapshot>;
   push(diff: SnapshotDiff): Promise<void>;
+  /** Which of these playlists are shared lists now (moved by an invite, COLAB-3): the personal one must not be written again. */
+  moved?(ids: string[]): Promise<string[]>;
 }
 
 const PAGE = 1000;
@@ -101,6 +104,21 @@ export function createRemote(
         podcasts: follows.map((row) => row.show),
         ...(podcastsMissing ? { podcastsMissing: true as const } : {})
       };
+    },
+
+    async moved(ids) {
+      const found: string[] = [];
+      try {
+        for (const part of chunks(ids)) {
+          const response = await call(`/shared_playlists?select=id,status,created_at,updated_at&id=in.${inList(part)}`);
+          const rows = (await response.json()) as { id: string; status: SharedPlaylist['status']; created_at: string; updated_at: string }[];
+          found.push(...rows.filter((r) => wasInvited({ status: r.status, createdAt: r.created_at, updatedAt: r.updated_at })).map((r) => r.id));
+        }
+      } catch (error) {
+        // Without the migration (or with an answer that will not change) nothing is known to be shared
+        if (!(error instanceof RemoteError) || error.retryable) throw error;
+      }
+      return found;
     },
 
     async push(diff) {

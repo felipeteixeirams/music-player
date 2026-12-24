@@ -1,0 +1,462 @@
+import { expect, test, type APIRequestContext, type Browser, type Page } from '@playwright/test';
+import { nav, openLibrary, stubApi, track } from './fixtures';
+import { MOCK_URL, testUser } from './supabaseMock';
+
+type User = ReturnType<typeof testUser>;
+const PHONE = { viewport: { width: 414, height: 896 }, serviceWorkers: 'block', colorScheme: 'dark' } as const;
+const PHOTO = '/avatars/open-peeps/peep-03.svg';
+const TRACKS = [track(1, 'Primeira Faixa', 'Artista Um'), track(2, 'Segunda Faixa', 'Artista Um')];
+
+interface State {
+  playlists: { id: string; name: string }[];
+  playlist_tracks: { track_id: string }[];
+  shared: { id: string; status: string; guest_id: string | null; tracks: string[] }[];
+}
+const state = async (request: APIRequestContext, user: User) => (await (await request.get(`${MOCK_URL}/__state/${user.id}`)).json()) as State;
+const seed = (request: APIRequestContext, data: object) => request.post(`${MOCK_URL}/__colab`, { data });
+
+/** A person with a complete profile (name and photo), unless told otherwise. */
+async function person(request: APIRequestContext, name: string, photo: string | null = PHOTO): Promise<User> {
+  const user = testUser(name.toLowerCase().replace(/\s/g, ''));
+  await seed(request, { profiles: [{ user_id: user.id, display_name: name, code: '4821', photo }] });
+  return user;
+}
+
+/** An account that already has the playlist "Treino" with two tracks. */
+async function ownerWithPlaylist(request: APIRequestContext, name = 'Bruno', photo: string | null = PHOTO) {
+  const user = await person(request, name, photo);
+  const id = crypto.randomUUID();
+  await seed(request, { personal: { userId: user.id, id, name: 'Treino', tracks: TRACKS } });
+  return { user, id };
+}
+
+async function open(page: Page, user: User) {
+  await stubApi(page, { user });
+  await page.goto('/');
+  await expect(page.getByRole('heading', { level: 1, name: 'Início' })).toBeVisible();
+}
+
+async function openPlaylists(page: Page) {
+  await openLibrary(page);
+  await page.getByRole('button', { name: /^Playlists/ }).click();
+}
+
+async function openPlaylist(page: Page, name = 'Treino') {
+  await openPlaylists(page);
+  await page.getByRole('button', { name: new RegExp(`^${name}`) }).click();
+}
+
+const sheetOf = (page: Page) => page.getByRole('dialog', { name: 'Convidar para colaborar' });
+
+async function invite(page: Page, guest: string) {
+  await page.getByRole('button', { name: 'Colaborar' }).click();
+  await sheetOf(page).getByRole('button', { name: new RegExp(guest) }).click();
+  await page.getByRole('button', { name: 'Enviar convite' }).click();
+}
+
+async function device(browser: Browser, user: User) {
+  const context = await browser.newContext(PHONE);
+  const page = await context.newPage();
+  await open(page, user);
+  return { context, page };
+}
+
+test('COLAB-3 AC1 INV-COLAB-05: a folha mostra o contador, a busca e só as pessoas com perfil completo, sem a própria', async ({ page, request }) => {
+  const { user } = await ownerWithPlaylist(request, 'Dona Sozinha');
+  const stamp = user.id.slice(0, 6);
+  await person(request, `Ana ${stamp}`);
+  await person(request, `Caio ${stamp}`);
+  await person(request, `Sem Foto ${stamp}`, null);
+  await open(page, user);
+  await openPlaylist(page);
+  await page.getByRole('button', { name: 'Colaborar' }).click();
+
+  const sheet = sheetOf(page);
+  await expect(sheet.getByText('0 de 10 playlists colaborativas')).toBeVisible();
+  await expect(sheet.getByRole('button', { name: new RegExp(`Ana ${stamp}.*#4821`) })).toBeVisible();
+  await expect(sheet.getByText(`Sem Foto ${stamp}`)).toHaveCount(0);
+  await expect(sheet.getByText('Dona Sozinha')).toHaveCount(0);
+  await sheet.getByRole('searchbox', { name: 'Buscar pessoa' }).fill(`caio ${stamp}`);
+  await expect(sheet.getByRole('button', { name: new RegExp(`Caio ${stamp}`) })).toBeVisible();
+  await expect(sheet.getByText(`Ana ${stamp}`)).toHaveCount(0);
+});
+
+test('COLAB-3 AC2: sem foto, quem convida vê a explicação e chega à edição do perfil', async ({ page, request }) => {
+  const { user } = await ownerWithPlaylist(request, 'Bruno', null);
+  await open(page, user);
+  await openPlaylist(page);
+  await page.getByRole('button', { name: 'Colaborar' }).click();
+  const sheet = sheetOf(page);
+  await expect(sheet.getByText(/precisa ter nome e foto/)).toBeVisible();
+  await expect(sheet.getByRole('searchbox')).toHaveCount(0);
+  await sheet.getByRole('button', { name: 'Editar perfil' }).click();
+  const profile = page.getByRole('dialog', { name: 'Perfil' });
+  await profile.getByRole('radio', { name: 'Avatar 1', exact: true }).click();
+  await profile.getByRole('button', { name: 'Salvar' }).click();
+  await expect(profile.getByTestId('profile-handle')).toBeVisible();
+  await profile.getByRole('button', { name: 'Fechar perfil' }).click();
+  await expect(sheet.getByRole('searchbox', { name: 'Buscar pessoa' })).toBeVisible();
+});
+
+test('COLAB-3 AC3 INV-COLAB-05: com 10 colaborativas a folha mostra o motivo no lugar da busca', async ({ page, request }) => {
+  const { user } = await ownerWithPlaylist(request);
+  const other = await person(request, 'Outra Pessoa');
+  await seed(request, {
+    shared: Array.from({ length: 10 }, (_, i) => ({ id: crypto.randomUUID(), owner_id: user.id, guest_id: other.id, status: 'active', name: `Cheia ${i}` }))
+  });
+  await open(page, user);
+  await openPlaylist(page);
+  await page.getByRole('button', { name: 'Colaborar' }).click();
+  const sheet = sheetOf(page);
+  await expect(sheet.getByText('10 de 10 playlists colaborativas')).toBeVisible();
+  await expect(sheet.getByText(/Você já tem 10 playlists colaborativas/)).toBeVisible();
+  await expect(sheet.getByRole('searchbox')).toHaveCount(0);
+});
+
+test('COLAB-3 AC4 AC8: convidar mostra "aguardando", move a playlist sem perder faixas e permite cancelar', async ({ page, request }) => {
+  const { user, id } = await ownerWithPlaylist(request);
+  const guest = await person(request, `Ana ${user.id.slice(0, 6)}`);
+  await open(page, user);
+  await openPlaylist(page);
+  await invite(page, `Ana ${user.id.slice(0, 6)}`);
+
+  await expect(page.getByText(`Convite enviado a Ana ${user.id.slice(0, 6)} · aguardando`)).toBeVisible();
+  await expect(page.getByText('Segunda Faixa')).toBeVisible();
+  await expect.poll(async () => (await state(request, user)).playlists.length).toBe(0);
+  expect((await state(request, user)).shared).toEqual([{ id, status: 'pending', guest_id: guest.id, tracks: ['deezer-1', 'deezer-2'] }]);
+
+  await page.getByRole('button', { name: 'Cancelar convite' }).click();
+  await expect(page.getByText(/aguardando/)).toHaveCount(0);
+  await expect(page.getByText('Segunda Faixa')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Colaborar' })).toBeVisible();
+  expect((await state(request, user)).shared[0]).toMatchObject({ status: 'solo', tracks: ['deezer-1', 'deezer-2'] });
+});
+
+test('COLAB-3 AC5 AC6: a convidada vê quem, o nome e as faixas nos Avisos; ao aceitar, a playlist aparece para as duas', async ({ page, browser, request }) => {
+  const { user } = await ownerWithPlaylist(request);
+  const stamp = user.id.slice(0, 6);
+  const guest = await person(request, `Ana ${stamp}`);
+  await open(page, user);
+  await openPlaylist(page);
+  await invite(page, `Ana ${stamp}`);
+  await expect(page.getByText(/aguardando/)).toBeVisible();
+
+  const other = await device(browser, guest);
+  await other.page.getByRole('button', { name: 'Você tem 1 aviso novo' }).click();
+  await expect(other.page.getByText('Bruno convidou você para "Treino" (2 faixas).')).toBeVisible();
+  await expect(other.page.getByRole('button', { name: 'Recusar' })).toBeVisible();
+  await other.page.getByRole('button', { name: 'Aceitar' }).click();
+  await expect(other.page.getByRole('button', { name: 'Aceitar' })).toHaveCount(0);
+  await expect(other.page.getByText(/Convite aceito/)).toBeVisible();
+
+  await nav(other.page, 'Início').click();
+  await openPlaylists(other.page);
+  const row = other.page.getByRole('button', { name: /^Treino/ });
+  await expect(row).toContainText('com Bruno');
+  await row.click();
+  await expect(other.page.getByText('Segunda Faixa')).toBeVisible();
+  await expect(other.page.getByRole('button', { name: 'Colaborar' })).toHaveCount(0);
+
+  await page.reload();
+  await openPlaylists(page);
+  await expect(page.getByRole('button', { name: /^Treino/ })).toContainText(`com Ana ${stamp}`);
+  await other.context.close();
+});
+
+test('COLAB-3 AC5 AC6: ao recusar, a playlist volta a ser só da dona, com as faixas', async ({ page, browser, request }) => {
+  const { user } = await ownerWithPlaylist(request);
+  const stamp = user.id.slice(0, 6);
+  const guest = await person(request, `Ana ${stamp}`);
+  await open(page, user);
+  await openPlaylist(page);
+  await invite(page, `Ana ${stamp}`);
+  await expect(page.getByText(/aguardando/)).toBeVisible();
+
+  const other = await device(browser, guest);
+  await other.page.getByRole('button', { name: 'Você tem 1 aviso novo' }).click();
+  await other.page.getByRole('button', { name: 'Recusar' }).click();
+  await expect(other.page.getByRole('button', { name: 'Recusar' })).toHaveCount(0);
+  await nav(other.page, 'Início').click();
+  await openPlaylists(other.page);
+  await expect(other.page.getByRole('button', { name: /^Treino/ })).toHaveCount(0);
+
+  await page.reload();
+  await openPlaylist(page);
+  await expect(page.getByText('Segunda Faixa')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Colaborar' })).toBeVisible();
+  await expect(page.getByText(/aguardando|com Ana/)).toHaveCount(0);
+  await other.context.close();
+});
+
+test('COLAB-3 AC6: convite expirado não oferece Aceitar e a playlist volta à dona com as faixas', async ({ page, browser, request }) => {
+  const { user, id } = await ownerWithPlaylist(request);
+  const stamp = user.id.slice(0, 6);
+  const guest = await person(request, `Ana ${stamp}`);
+  await open(page, user);
+  await openPlaylist(page);
+  await invite(page, `Ana ${stamp}`);
+  await expect(page.getByText(/aguardando/)).toBeVisible();
+  await seed(request, { expire: id });
+
+  const other = await device(browser, guest);
+  await openLibrary(other.page);
+  await other.page.getByRole('button', { name: /^Avisos/ }).click();
+  await expect(other.page.getByText('Convite para colaborar')).toBeVisible();
+  await expect(other.page.getByRole('button', { name: 'Aceitar' })).toHaveCount(0);
+
+  await page.reload();
+  await openPlaylist(page);
+  await expect(page.getByRole('button', { name: 'Colaborar' })).toBeVisible();
+  await expect(page.getByText('Segunda Faixa')).toBeVisible();
+  await other.context.close();
+});
+
+test('COLAB-3 AC2 AC3: para aceitar é preciso nome e foto, e no limite de 10 a tela diz o motivo', async ({ page, request }) => {
+  const owner = await person(request, 'Dona do Convite');
+  const guest = await person(request, 'Sem Foto Ainda', null);
+  await seed(request, {
+    shared: [
+      { id: crypto.randomUUID(), owner_id: owner.id, guest_id: guest.id, status: 'pending', name: 'Festa', invited_at: new Date().toISOString() },
+      ...Array.from({ length: 10 }, (_, i) => ({ id: crypto.randomUUID(), owner_id: owner.id, guest_id: guest.id, status: 'active', name: `Cheia ${i}` }))
+    ]
+  });
+  await open(page, guest);
+  await openLibrary(page);
+  await page.getByRole('button', { name: /^Avisos/ }).click();
+  await page.getByRole('button', { name: 'Aceitar' }).click();
+  await expect(page.getByText(/precisa ter nome e foto/)).toBeVisible();
+  await page.getByRole('button', { name: 'Editar perfil' }).click();
+  const profile = page.getByRole('dialog', { name: 'Perfil' });
+  await profile.getByRole('radio', { name: 'Avatar 1', exact: true }).click();
+  await profile.getByRole('button', { name: 'Salvar' }).click();
+  await expect(profile.getByTestId('profile-handle')).toBeVisible();
+  await profile.getByRole('button', { name: 'Fechar perfil' }).click();
+  await expect(page.getByRole('status')).toContainText('Você já tem 10 playlists colaborativas');
+  await expect(page.getByRole('button', { name: 'Aceitar' })).toBeVisible();
+});
+
+test('COLAB-3 AC7: sem rede o app avisa e não enfileira o convite', async ({ page, request }) => {
+  const { user } = await ownerWithPlaylist(request);
+  const stamp = user.id.slice(0, 6);
+  await person(request, `Ana ${stamp}`);
+  await open(page, user);
+  await openPlaylist(page);
+  await page.getByRole('button', { name: 'Colaborar' }).click();
+  await sheetOf(page).getByRole('button', { name: new RegExp(`Ana ${stamp}`) }).click();
+  await page.context().setOffline(true);
+  await page.getByRole('button', { name: 'Enviar convite' }).click();
+  await expect(sheetOf(page).getByRole('alert')).toContainText('Sem conexão');
+
+  await page.context().setOffline(false);
+  await page.waitForTimeout(1500);
+  const after = await state(request, user);
+  expect(after.shared).toEqual([]);
+  expect(after.playlists).toHaveLength(1);
+});
+
+test('COLAB-3 AC8 INV-COLAB-08: outro aparelho da mesma conta, com mudança pendente, não recria a pessoal nem perde a faixa', async ({ page, browser, request }) => {
+  const { user, id } = await ownerWithPlaylist(request);
+  const stamp = user.id.slice(0, 6);
+  await person(request, `Ana ${stamp}`);
+
+  // The second device has the playlist, goes without the account and adds a third track
+  const other = await device(browser, user);
+  await openPlaylists(other.page);
+  await expect(other.page.getByRole('button', { name: /^Treino/ })).toBeVisible();
+  await other.page.route('**/rest/v1/**', (route) => route.abort());
+  await nav(other.page, 'Início').click();
+  // Exact: the row is a button too, and its name includes this one
+  await other.page.getByRole('button', { name: 'Adicionar Rock Um a uma playlist', exact: true }).click();
+  const save = other.page.getByRole('dialog', { name: 'Salvar em favoritos e playlists' });
+  await save.getByRole('button', { name: /Treino/ }).click();
+  await save.getByRole('button', { name: 'Pronto' }).click();
+
+  await open(page, user);
+  await openPlaylist(page);
+  await invite(page, `Ana ${stamp}`);
+  await expect.poll(async () => (await state(request, user)).playlists.length).toBe(0);
+
+  await other.page.unroute('**/rest/v1/**');
+  await other.page.reload();
+  await expect
+    .poll(async () => {
+      const s = await state(request, user);
+      return [s.playlists.length, s.shared.find((l) => l.id === id)?.tracks.length];
+    })
+    .toEqual([0, 3]);
+  await openPlaylists(other.page);
+  await expect(other.page.getByRole('button', { name: /^Treino/ })).toHaveCount(1);
+  await other.context.close();
+});
+
+test('COLAB-3 AC8 INV-COLAB-08 R-1: outro aparelho aberto e sincronizado adiciona uma faixa depois da mudança, e ela não se perde', async ({ page, browser, request }) => {
+  const { user, id } = await ownerWithPlaylist(request);
+  const stamp = user.id.slice(0, 6);
+  await person(request, `Ana ${stamp}`);
+
+  // The second device is open with the playlist in step with the account, and stays open
+  const other = await device(browser, user);
+  await openPlaylists(other.page);
+  await expect(other.page.getByRole('button', { name: /^Treino/ })).toBeVisible();
+  await nav(other.page, 'Início').click();
+  await other.page.waitForTimeout(1500);
+
+  await open(page, user);
+  await openPlaylist(page);
+  await invite(page, `Ana ${stamp}`);
+  await expect.poll(async () => (await state(request, user)).playlists.length).toBe(0);
+
+  // Without reloading: its push carries only the new track, and the account refuses it (the personal row is gone)
+  await other.page.getByRole('button', { name: 'Adicionar Rock Um a uma playlist', exact: true }).click();
+  const save = other.page.getByRole('dialog', { name: 'Salvar em favoritos e playlists' });
+  await save.getByRole('button', { name: /Treino/ }).click();
+  await save.getByRole('button', { name: 'Pronto' }).click();
+
+  await expect
+    .poll(async () => {
+      const s = await state(request, user);
+      return [s.playlists.length, s.shared.find((l) => l.id === id)?.tracks.length];
+    })
+    .toEqual([0, 3]);
+  await openPlaylists(other.page);
+  const row = other.page.getByRole('button', { name: /^Treino/ });
+  await expect(row).toHaveCount(1);
+  await row.click();
+  await expect(other.page.getByText('Rock Um').first()).toBeVisible();
+  await other.context.close();
+});
+
+/** Another device of the account takes a track out of the shared list (the screens for it come with COLAB-4). */
+const removeShared = (request: APIRequestContext, user: User, id: string, trackId: string) =>
+  request.delete(`${MOCK_URL}/rest/v1/shared_playlist_tracks?playlist_id=eq.${id}&track_id=eq.${trackId}`, {
+    headers: { Authorization: `Bearer ${user.session.access_token}` }
+  });
+
+/** Adds "Rock Um" to the playlist from the home screen. */
+async function addRock(page: Page, playlist: RegExp) {
+  await page.getByRole('button', { name: 'Adicionar Rock Um a uma playlist', exact: true }).click();
+  const save = page.getByRole('dialog', { name: 'Salvar em favoritos e playlists' });
+  await save.getByRole('button', { name: playlist }).click();
+  await save.getByRole('button', { name: 'Pronto' }).click();
+}
+
+test('COLAB-3 AC8 INV-COLAB-08 N-1: aparelho desatualizado e sem pendência não devolve a faixa tirada da compartilhada', async ({ page, browser, request }) => {
+  const { user, id } = await ownerWithPlaylist(request);
+  const stamp = user.id.slice(0, 6);
+  await person(request, `Ana ${stamp}`);
+  const other = await device(browser, user);
+  await openPlaylists(other.page);
+  await expect(other.page.getByRole('button', { name: /^Treino/ })).toBeVisible();
+  await other.page.waitForTimeout(1500);
+
+  await open(page, user);
+  await openPlaylist(page);
+  await invite(page, `Ana ${stamp}`);
+  await expect.poll(async () => (await state(request, user)).playlists.length).toBe(0);
+  await removeShared(request, user, id, 'deezer-1');
+
+  // The other device catches up, as when the network returns
+  await other.page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect(other.page.getByRole('button', { name: /^Treino.*convite pendente/ })).toHaveCount(1);
+  await other.page.waitForTimeout(1500);
+  const after = await state(request, user);
+  expect(after.playlists).toEqual([]);
+  expect(after.shared[0].tracks).toEqual(['deezer-2']);
+  await other.context.close();
+});
+
+test('COLAB-3 AC8 INV-COLAB-08 N-1: com outra faixa pendente, só ela entra na compartilhada; a tirada não volta', async ({ page, browser, request }) => {
+  const { user, id } = await ownerWithPlaylist(request);
+  const stamp = user.id.slice(0, 6);
+  await person(request, `Ana ${stamp}`);
+  const other = await device(browser, user);
+  await openPlaylists(other.page);
+  await expect(other.page.getByRole('button', { name: /^Treino/ })).toBeVisible();
+  await other.page.waitForTimeout(1500);
+  await other.page.route('**/rest/v1/**', (route) => route.abort());
+  await nav(other.page, 'Início').click();
+  await addRock(other.page, /Treino/);
+
+  await open(page, user);
+  await openPlaylist(page);
+  await invite(page, `Ana ${stamp}`);
+  await expect.poll(async () => (await state(request, user)).playlists.length).toBe(0);
+  await removeShared(request, user, id, 'deezer-1');
+
+  await other.page.unroute('**/rest/v1/**');
+  await other.page.reload();
+  await expect.poll(async () => (await state(request, user)).shared[0].tracks.length).toBe(2);
+  await other.page.waitForTimeout(1500);
+  const after = await state(request, user);
+  expect(after.playlists).toEqual([]);
+  expect(after.shared[0].tracks).toContain('deezer-2');
+  expect(after.shared[0].tracks).not.toContain('deezer-1');
+  await other.context.close();
+});
+
+test('COLAB-3 AC8 INV-COLAB-08 N-2: a recusa da playlist movida não perde a faixa de outra playlist nem o favorito do mesmo envio', async ({ page, browser, request }) => {
+  const { user, id } = await ownerWithPlaylist(request);
+  const stamp = user.id.slice(0, 6);
+  const second = crypto.randomUUID();
+  await seed(request, { personal: { userId: user.id, id: second, name: 'Estrada', tracks: [TRACKS[0]] } });
+  await person(request, `Ana ${stamp}`);
+  const other = await device(browser, user);
+  await openPlaylists(other.page);
+  await expect(other.page.getByRole('button', { name: /^Estrada/ })).toBeVisible();
+  await nav(other.page, 'Início').click();
+  await other.page.waitForTimeout(1500);
+
+  await open(page, user);
+  await openPlaylist(page);
+  await invite(page, `Ana ${stamp}`);
+  await expect.poll(async () => (await state(request, user)).playlists.length).toBe(1);
+
+  // The three changes in one go, within the wait before a push
+  await other.page.getByRole('button', { name: 'Adicionar Rock Um a uma playlist', exact: true }).click();
+  const save = other.page.getByRole('dialog', { name: 'Salvar em favoritos e playlists' });
+  await save.getByRole('button', { name: /Treino/ }).click();
+  await save.getByRole('button', { name: /Estrada/ }).click();
+  await save.getByRole('button', { name: /^Músicas curtidas/ }).click();
+
+  await expect
+    .poll(async () => {
+      const s = (await state(request, user)) as State & { favorites: unknown[] };
+      return [s.playlists.map((p) => p.name), s.playlist_tracks.length, s.favorites.length, s.shared.find((l) => l.id === id)?.tracks.length];
+    })
+    .toEqual([['Estrada'], 2, 1, 3]);
+  await save.getByRole('button', { name: 'Pronto' }).click();
+  await openPlaylists(other.page);
+  await other.page.getByRole('button', { name: /^Estrada/ }).click();
+  await expect(other.page.getByText('Rock Um').first()).toBeVisible();
+  await other.context.close();
+});
+
+test('COLAB-3 AC8 INV-COLAB-08 N-3: a faixa tirada no aparelho e ainda não enviada não volta no convite', async ({ page, request }) => {
+  const { user } = await ownerWithPlaylist(request);
+  const stamp = user.id.slice(0, 6);
+  await person(request, `Ana ${stamp}`);
+  await open(page, user);
+  await openPlaylist(page);
+  await expect(page.getByText('Primeira Faixa')).toBeVisible();
+  await page.waitForTimeout(1500);
+  // The removal cannot reach the account
+  await page.route('**/rest/v1/playlist_tracks?*', (route) => (route.request().method() === 'DELETE' ? route.abort() : route.fallback()));
+  await page.getByRole('button', { name: /^Remover Primeira Faixa/ }).click();
+  await expect(page.getByText('Primeira Faixa')).toHaveCount(0);
+  await invite(page, `Ana ${stamp}`);
+  await expect(page.getByText(/aguardando/)).toBeVisible();
+  await expect.poll(async () => (await state(request, user)).playlists.length).toBe(0);
+  expect((await state(request, user)).shared[0].tracks).toEqual(['deezer-2']);
+});
+
+test('COLAB-3: sem a migração no banco, a opção de colaborar some e a playlist pessoal segue', async ({ page, request }) => {
+  const { user } = await ownerWithPlaylist(request);
+  await stubApi(page, { user });
+  await page.route('**/rest/v1/rpc/pending_invites', (route) =>
+    route.fulfill({ status: 404, contentType: 'application/json', body: '{"code":"PGRST202"}' })
+  );
+  await page.goto('/');
+  await openPlaylist(page);
+  await expect(page.getByRole('button', { name: 'Renomear playlist' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Colaborar' })).toHaveCount(0);
+});

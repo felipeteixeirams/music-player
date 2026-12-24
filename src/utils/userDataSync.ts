@@ -1,4 +1,6 @@
 import type { KeyValueStorage } from './scopedStorage';
+import { loadPlaylists, type Playlist } from './playlists';
+import { mergeCopies } from './sharedPlaylists';
 import {
   diffSnapshots,
   isEmptyDiff,
@@ -11,6 +13,72 @@ import {
   type UserDataSnapshot
 } from './userData';
 import { RemoteError, type Remote, type RemoteSnapshot } from './userDataRemote';
+
+/** Track ids of each playlist as the account last confirmed them; kept in storage because a pending change survives closing the app. */
+const SENT_KEY = 'aurastream_sent_playlists';
+/** Playlists that left the account with tracks it never got: only those tracks, until they reach the shared list (INV-COLAB-08). */
+const UNSENT_KEY = 'aurastream_unsent_tracks';
+
+/**
+ * The tracks of this playlist the account is known to have had. One on the device and not here was never sent; one
+ * here and not on the device was taken out and that was not sent either. Without a record (an earlier version of the
+ * app) a device with nothing pending has sent all it has, and one with something pending may have sent nothing.
+ */
+export function sentTracks(storage: Pick<KeyValueStorage, 'getItem'>, playlist: Playlist): Set<string> {
+  try {
+    const record = JSON.parse(storage.getItem(SENT_KEY) ?? 'null') as Record<string, string[]> | null;
+    if (record) return new Set(record[playlist.id] ?? []);
+  } catch {
+    // unreadable: as without a record
+  }
+  return new Set(readSyncFlag(storage) ? [] : playlist.tracks.map((t) => t.id));
+}
+
+export const loadUnsent = (storage: Pick<KeyValueStorage, 'getItem'>): Playlist[] => loadPlaylists({ getItem: () => storage.getItem(UNSENT_KEY) });
+
+export function saveUnsent(storage: Pick<KeyValueStorage, 'setItem'>, playlists: Playlist[]): void {
+  try {
+    storage.setItem(UNSENT_KEY, JSON.stringify(playlists));
+  } catch {
+    // full or private storage: nothing can be kept aside
+  }
+}
+
+const without = (snapshot: UserDataSnapshot, ids: string[]): UserDataSnapshot => ({
+  ...snapshot,
+  playlists: snapshot.playlists.filter((p) => !ids.includes(p.id))
+});
+
+/** `remote` with what `local` changed since `base`. A playlist of `base` that `remote` no longer has stays out. */
+export function rebaseSnapshot(base: UserDataSnapshot, local: UserDataSnapshot, remote: UserDataSnapshot): UserDataSnapshot {
+  const list = <T extends { id: string }>(from: T[], mine: T[], theirs: T[]): T[] => {
+    const [before, now, there] = [from, mine, theirs].map((items) => new Set(items.map((x) => x.id)));
+    return [...theirs.filter((x) => now.has(x.id) || !before.has(x.id)), ...mine.filter((x) => !before.has(x.id) && !there.has(x.id))];
+  };
+  const playlists = list(base.playlists, local.playlists, remote.playlists).map((playlist) => {
+    const before = base.playlists.find((p) => p.id === playlist.id);
+    const mine = local.playlists.find((p) => p.id === playlist.id);
+    const theirs = remote.playlists.find((p) => p.id === playlist.id);
+    if (!mine || !theirs) return playlist;
+    // The order is the device's; what another device added goes to the end
+    const kept = new Set(list(before?.tracks ?? [], mine.tracks, theirs.tracks).map((t) => t.id));
+    const known = new Set(mine.tracks.map((t) => t.id));
+    return {
+      ...theirs,
+      name: before && mine.name === before.name ? theirs.name : mine.name,
+      tracks: [...mine.tracks.filter((t) => kept.has(t.id)), ...theirs.tracks.filter((t) => kept.has(t.id) && !known.has(t.id))]
+    };
+  });
+  const choices = { ...remote.choices };
+  for (const [id, video] of Object.entries(local.choices)) if (base.choices[id] !== video) choices[id] = video;
+  for (const id of Object.keys(base.choices)) if (!(id in local.choices)) delete choices[id];
+  return {
+    favorites: list(base.favorites, local.favorites, remote.favorites),
+    playlists,
+    choices,
+    podcasts: list(base.podcasts, local.podcasts, remote.podcasts)
+  };
+}
 
 export interface SyncDeps {
   storage: KeyValueStorage;
@@ -97,6 +165,27 @@ export class UserDataSync {
     this.deps.onApplied();
   }
 
+  /** The account holds exactly this: what the device has beyond it was not sent. */
+  private confirm(snapshot: UserDataSnapshot): void {
+    this.synced = snapshot;
+    try {
+      this.deps.storage.setItem(SENT_KEY, JSON.stringify(Object.fromEntries(snapshot.playlists.map((p) => [p.id, p.tracks.map((t) => t.id)]))));
+    } catch {
+      // full or private storage: the older record stays, and more counts as not sent
+    }
+  }
+
+  /** Before these playlists leave the device: what the account never got of them is kept aside (INV-COLAB-08). */
+  private keepUnsent(playlists: Playlist[]): void {
+    const { storage } = this.deps;
+    const unsent = playlists.flatMap((p) => {
+      const sent = sentTracks(storage, p);
+      const tracks = p.tracks.filter((t) => !sent.has(t.id));
+      return tracks.length > 0 ? [{ ...p, tracks }] : [];
+    });
+    if (unsent.length > 0) saveUnsent(storage, mergeCopies(loadUnsent(storage), unsent));
+  }
+
   private async fullSync(): Promise<void> {
     const { storage, remote } = this.deps;
     const flag = readSyncFlag(storage);
@@ -122,29 +211,38 @@ export class UserDataSync {
       await this.send(remoteData, local);
     } else {
       if (snapshotKey(remoteData) !== snapshotKey(local)) this.apply(remoteData);
-      this.synced = remoteData;
+      this.confirm(remoteData);
     }
   }
 
   /** Brings the account to `target`. On failure the account's state stays the baseline and the flag stays set. */
-  private async send(remoteData: UserDataSnapshot, target: UserDataSnapshot): Promise<void> {
+  private async send(remoteData: UserDataSnapshot, target: UserDataSnapshot, retried = false): Promise<void> {
     const { storage, remote } = this.deps;
     this.synced = remoteData;
     const diff = diffSnapshots(remoteData, target);
     if (isEmptyDiff(diff)) {
       writeSyncFlag(storage, null);
-      this.synced = target;
+      this.confirm(target);
       return;
     }
     writeSyncFlag(storage, 'local');
     try {
+      // Writing the row of a playlist that was moved by an invite would bring the personal one back
+      const moved = diff.playlistUpserts.length > 0 ? ((await remote.moved?.(diff.playlistUpserts.map((p) => p.id))) ?? []) : [];
+      if (moved.length > 0) {
+        const local = this.read();
+        this.keepUnsent(local.playlists.filter((p) => moved.includes(p.id)));
+        this.apply(without(local, moved));
+        return await this.send(without(remoteData, moved), this.read(), retried);
+      }
+      this.confirm(remoteData);
       await remote.push(diff);
     } catch (error) {
-      if (error instanceof RemoteError && !error.retryable) await this.giveUpLocal(error);
+      if (error instanceof RemoteError && !error.retryable) await this.refused(error, remoteData, retried);
       else if (!(error instanceof RemoteError)) throw error;
       return;
     }
-    this.synced = target;
+    this.confirm(target);
     // Changes made while sending are still pending
     if (snapshotKey(this.read()) === snapshotKey(target)) writeSyncFlag(storage, null);
     else this.notifyChanged();
@@ -174,11 +272,32 @@ export class UserDataSync {
     const untouched = snapshotKey(this.read()) === snapshotKey(this.synced) && !readSyncFlag(this.deps.storage);
     if (!untouched) return;
     if (snapshotKey(remoteData) !== snapshotKey(this.synced)) this.apply(remoteData);
-    this.synced = remoteData;
+    this.confirm(remoteData);
   }
 
-  /** The account refused these changes for good (a limit, a malformed row): its state wins, and the device takes it. */
-  private async giveUpLocal(error: RemoteError): Promise<void> {
+  /**
+   * The account refused these changes for good. When the cause can be a playlist it no longer has (moved or deleted
+   * by another device), only that one leaves the device, and the other changes go again over what the account has
+   * now. Otherwise (a limit, a malformed row) its state wins, and the device takes it.
+   */
+  private async refused(error: RemoteError, base: UserDataSnapshot, retried: boolean): Promise<void> {
+    let remoteData: UserDataSnapshot;
+    try {
+      remoteData = this.normalize(await this.deps.remote.fetchAll());
+    } catch (failure) {
+      if (failure instanceof RemoteError) return; // the change stays pending
+      throw failure;
+    }
+    const local = this.read();
+    const known = new Set(base.playlists.map((p) => p.id));
+    const there = new Set(remoteData.playlists.map((p) => p.id));
+    const gone = local.playlists.filter((p) => known.has(p.id) && !there.has(p.id));
+    this.keepUnsent(gone);
+    if (gone.length > 0 && !retried) {
+      const rebased = rebaseSnapshot(base, local, remoteData);
+      this.apply(rebased);
+      return this.send(remoteData, rebased, true);
+    }
     console.warn(`[Sync] A conta recusou as alterações (${error.message}); mantendo o que ela tem.`);
     writeSyncFlag(this.deps.storage, null);
     this.synced = null;

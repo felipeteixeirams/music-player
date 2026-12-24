@@ -1,6 +1,6 @@
 # Especificação: playlists colaborativas (esboço revisado)
 
-Status: **decidida em 2026-12-23, implementação em etapas**: feitos a caixa de avisos (fase 0), o banco (COLAB-1) e o perfil (COLAB-2), os dois em 2026-12-24 e com as migrações `0008` e `0009` ainda por aplicar no Supabase; a colaboração ainda não tem interface. Primeira versão em 2026-11-02; **revisada no mesmo dia com as decisões do usuário** (seção abaixo). Pertence ao master [Contas e dados](../../masters/accounts-and-data.md). Rótulos de evidência: 🔎 lido no código deste repositório; 📖 fonte externa; 💭 hipótese ou estimativa minha, não medida.
+Status: **decidida em 2026-12-23, implementação em etapas**: feitos a caixa de avisos (fase 0), o banco (COLAB-1) e o perfil (COLAB-2), os dois em 2026-12-24 com as migrações `0008` e `0009` aplicadas no Supabase; convidar, aceitar e recusar (COLAB-3) implementado no branch, sem ir à `main` até os cartões 4 e 5. Primeira versão em 2026-11-02; **revisada no mesmo dia com as decisões do usuário** (seção abaixo). Pertence ao master [Contas e dados](../../masters/accounts-and-data.md). Rótulos de evidência: 🔎 lido no código deste repositório; 📖 fonte externa; 💭 hipótese ou estimativa minha, não medida.
 
 ## Objetivo
 
@@ -88,6 +88,13 @@ A fila da esteira é local; esta seção é a cópia durável dos cartões. Todo
 - **AC6** WHEN aceitar THEN a playlist SHALL aparecer na lista das duas, com "com <nome>"; WHEN recusar, cancelar ou expirar THEN SHALL voltar a ser só da dona, com as faixas.
 - **AC7** IF não houver rede THEN o sistema SHALL avisar e não enfileirar a ação de convite.
 - **AC8** A mudança da playlist pessoal para a compartilhada SHALL não perder faixas nem recriar a pessoal em outro aparelho da mesma conta.
+
+**Como ficou (2026-12-24):**
+
+- Mudança da pessoal (L10): a lista compartilhada leva o mesmo id; grava as faixas, convida e só então a pessoal é apagada, quando a lista é lida com o convite. Recusa do banco desfaz a lista recém-criada. Outro aparelho da mesma conta acrescenta só as faixas que nunca enviou (as já enviadas que faltam na compartilhada foram tiradas de propósito) e não recria a pessoal; se o envio dele é recusado porque a playlist saiu da conta, as outras mudanças do mesmo envio seguem (INV-COLAB-08). Uma lista só da dona que nunca chegou ao convite (envio cortado pela rede) não é mostrada, e a tentativa seguinte a reaproveita.
+- Enquanto o COLAB-4 não vier, a lista compartilhada (inclusive a que voltou a ser só da dona) só toca: não recebe, remove nem reordena faixas, não aparece em "Adicionar à playlist", e não se renomeia nem se apaga (isso é do COLAB-5). É o que impede liberar este cartão sozinho: a L10 diz que a dona edita normalmente enquanto espera.
+- "Aceitar" sem nome e foto explica, abre a edição do perfil e, completo o perfil, conclui o aceite. "Recusar" não exige perfil.
+- As últimas listas lidas ficam no armazenamento da conta no aparelho, para aparecerem sem rede.
 
 ### COLAB-4: editar a duas (depende de COLAB-3)
 
