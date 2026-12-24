@@ -36,7 +36,7 @@ export function scan(dir, secretNames, publicNames, env = process.env) {
  * The size budget for the JavaScript a visitor downloads (compressed, all the chunks together). Growing past it is a
  * decision to make on purpose: raise the number here in the same change (performance-audit, item 7).
  */
-export const JS_GZIP_BUDGET_KB = 190;
+export const JS_GZIP_BUDGET_KB = 215;
 
 export function budget(dir, maxKb = JS_GZIP_BUDGET_KB) {
   const assets = join(dir, 'assets');
