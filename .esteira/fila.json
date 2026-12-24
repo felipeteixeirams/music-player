@@ -35,8 +35,8 @@
   {
    "id": "COLAB-2",
    "titulo": "Perfil com nome e foto",
-   "fase": "pronto",
-   "faseDesde": "2026-12-23T23:44",
+   "fase": "entregue",
+   "faseDesde": "2026-12-24T00:55",
    "risco": "alto",
    "arquivos": [
     "supabase/migrations/0009_profiles.sql",
@@ -58,9 +58,21 @@
    ],
    "spec": "docs/specs/current/collaborative-playlists.spec.md",
    "dep": null,
-   "obs": "",
-   "resultado": null,
-   "frente": "Colaborativa"
+   "obs": "escopo: 26 arquivos apontados estão todos em public/avatars (pasta declarada no cartão) | revisão: R-1 e R-2 (P2), tratados como mantidos sem contestador (medidos com evidência)",
+   "resultado": {
+    "passou": true,
+    "o_que": "Perfil e migração 0009 no branch claude/colab-banco-perfil (sem PR). Usuário já aplicou a 0008; a 0009 ainda não.",
+    "evidencia": "d8a0b19: npm test 516 passam, 1 falha já existente na main; e2e profile+login 25/25; revisão e segurança aprovadas",
+    "naoExercitado": [
+     "Supabase real com a 0009",
+     "iPhone: galeria, corte, teclado, safe area",
+     "licença CC0 só conferida no pacote npm, não no openpeeps.com",
+     "seis e2e que já falham na base"
+    ]
+   },
+   "frente": "Colaborativa",
+   "rodadasCorrecao": 1,
+   "validacao": "pendente"
   },
   {
    "id": "COLAB-3",
