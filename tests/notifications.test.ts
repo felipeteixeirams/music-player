@@ -22,7 +22,7 @@ test('INV-NOT-01: a contagem de não lidas ignora as lidas', () => {
   assert.equal(countUnread([notice(), notice({ id: 'b', readAt: '2026-11-19T11:00:00.000Z' }), notice({ id: 'c' })]), 2);
 });
 
-test('INV-NOT-01: um aviso sem título mostra "Aviso", e o texto vem do servidor sem espaços sobrando', () => {
+test('AC2 INV-NOT-01: um aviso sem título mostra "Aviso", e o texto vem do servidor sem espaços sobrando', () => {
   assert.equal(noticeTitle(notice({ payload: {} })), 'Aviso');
   assert.equal(noticeTitle(notice({ payload: { title: '   ' } })), 'Aviso');
   assert.equal(noticeTitle(notice()), 'Ana convidou você');
@@ -44,7 +44,7 @@ test('INV-NOT-01: linha que não fecha com o formato é descartada, sem quebrar 
   assert.deepEqual(parseNotifications({ not: 'an array' }), []);
 });
 
-test('INV-NOT-01: a leitura vai com o token da pessoa, pede só o necessário e fica limitada', async () => {
+test('AC1 INV-NOT-01: a leitura vai com o token da pessoa, pede só o necessário e fica limitada', async () => {
   let seen = '';
   let auth = '';
   const fetchImpl = (async (url: string, init?: RequestInit) => {
@@ -59,12 +59,18 @@ test('INV-NOT-01: a leitura vai com o token da pessoa, pede só o necessário e 
   assert.equal(NOTIFICATIONS_LIMIT, 50);
 });
 
-test('INV-NOT-01: sem a tabela (resposta que não é lista) a leitura falha e a tela mostra indisponível', async () => {
+test('AC4 INV-NOT-01: sem a tabela (resposta que não é lista) a leitura falha e a tela mostra indisponível', async () => {
   const fetchImpl = (async () => new Response('{"message":"relation does not exist"}', { status: 404 })) as typeof fetch;
   await assert.rejects(() => fetchNotifications(CONFIG, USER, fetchImpl), /Falha 404|Resposta inesperada/);
 });
 
-test('INV-NOT-02: marcar como lidas manda só read_at, só para as linhas informadas e sem as já lidas', async () => {
+test('AC4 INV-NOT-01: quando o banco recusa (401/403), a leitura e a marcação falham em vez de fingir caixa vazia', async () => {
+  const fetchImpl = (async () => new Response('{"message":"permission denied"}', { status: 403 })) as typeof fetch;
+  await assert.rejects(() => fetchNotifications(CONFIG, USER, fetchImpl), /Falha 403/);
+  await assert.rejects(() => markNotificationsRead(CONFIG, USER, [NOTICE_ID], new Date(), fetchImpl), /Falha 403/);
+});
+
+test('AC3 INV-NOT-02: marcar como lidas manda só read_at, só para as linhas informadas e sem as já lidas', async () => {
   const calls: { url: string; method: string; body: string }[] = [];
   const fetchImpl = (async (url: string, init?: RequestInit) => {
     calls.push({ url, method: String(init?.method), body: String(init?.body) });

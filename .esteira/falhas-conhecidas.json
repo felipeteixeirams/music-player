@@ -1,7 +1,4 @@
 {
   "versao": 1,
-  "conhecidas": [
-    {"id": "main-avisos-teste", "papel": "teste", "trecho": "- tests/notifications.test.ts", "motivo": "Já falha na main desde e17c32b (cliente dos Avisos). Autorizado pelo usuário em 2026-12-24; remover no conserto."},
-    {"id": "main-avisos-lint", "papel": "lint", "trecho": "tests/notifications.test.ts(", "motivo": "Mesma causa: 11 erros do tsc, todos nesse arquivo. Remover no conserto."}
-  ]
+  "conhecidas": []
 }
