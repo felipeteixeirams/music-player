@@ -242,8 +242,8 @@
   {
    "id": "LAYOUT-2",
    "titulo": "Ajustes de Início, busca, listas e Biblioteca",
-   "fase": "pronto",
-   "faseDesde": "2026-12-24T08:15",
+   "fase": "entregue",
+   "faseDesde": "2026-12-24T10:03",
    "risco": "normal",
    "arquivos": [
     "src/index.css",
@@ -259,9 +259,19 @@
    "spec": "docs/specs/current/layout-fixes.spec.md",
    "dep": null,
    "obs": "",
-   "resultado": null,
+   "resultado": {
+    "passou": true,
+    "o_que": "Carrosseis, busca, duracao em telas estreitas e cartao do Spotify; publicado com LAYOUT-1",
+    "evidencia": "npm test 523 passam 0 falhas; lint limpo; e2e 186 passam, 1 instavel, 3 falham (playlist-suggestions, improvements:75, podcasts:199; as duas ultimas tambem falham na main 0b3c3df); JS 197,2 kB sem mudanca; usuario autorizou publicar",
+    "naoExercitado": [
+     "iPhone, Safari e app instalado",
+     "captura visual",
+     "duracao nas telas de album e sugestoes continua visivel"
+    ]
+   },
    "frente": "Layout",
-   "validar": true
+   "validar": true,
+   "validacao": "pendente"
   }
  ]
 }
