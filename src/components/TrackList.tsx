@@ -141,7 +141,7 @@ export const TrackList: React.FC<TrackListProps> = ({
                 {isThisTrackPlaying ? (
                   <SoundWaveEqualizer isPlaying={true} className="h-3.5 w-3.5 mr-0.5" barClassName="bg-accent" />
                 ) : (
-                  <span className="text-[13px] text-label-secondary tabular-nums mr-0.5">
+                  <span className="text-[13px] text-label-secondary tabular-nums mr-0.5 max-[420px]:hidden">
                     {formatTime(track.duration)}
                   </span>
                 )}

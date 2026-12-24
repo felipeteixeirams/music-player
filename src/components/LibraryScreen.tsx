@@ -145,17 +145,17 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({ view, onNavigate, 
         <button
           type="button"
           onClick={openSpotifyImport}
-          className="group relative my-2 w-full overflow-hidden rounded-[20px] bg-emerald-950/40 border border-emerald-500/20 p-4 text-left text-white shadow-lg shadow-emerald-950/20 transition-transform active:scale-[0.98]"
+          className="group relative my-2 w-full overflow-hidden rounded-[20px] bg-elevated border border-emerald-500/30 p-4 text-left shadow-lg shadow-emerald-950/10 transition-transform active:scale-[0.98]"
         >
           <span className="flex items-center gap-3">
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-emerald-500/20 text-emerald-400">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-emerald-500/20 text-emerald-500">
               <Download className="h-6 w-6" aria-hidden="true" />
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block text-[17px] font-semibold text-emerald-100">Importar do Spotify</span>
-              <span className="block text-[13px] text-emerald-200/70">Cole o link de uma playlist pública para sincronizar</span>
+              <span className="block text-[17px] font-semibold text-label">Importar do Spotify</span>
+              <span className="block text-[13px] text-label/70">Cole o link de uma playlist pública para sincronizar</span>
             </span>
-            <ChevronRight className="h-5 w-5 shrink-0 text-emerald-300/50" aria-hidden="true" />
+            <ChevronRight className="h-5 w-5 shrink-0 text-label-tertiary" aria-hidden="true" />
           </span>
         </button>
 
