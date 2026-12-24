@@ -141,7 +141,10 @@ const PAYLOADS: Record<string, [string, (who: string, name: string, count: numbe
   colab_accepted: ['Convite aceito', (who, name) => `${who} aceitou o convite para "${name}".`],
   colab_declined: ['Convite recusado', (who, name) => `${who} recusou o convite para "${name}".`],
   colab_cancelled: ['Convite cancelado', (who, name) => `${who} cancelou o convite para "${name}".`],
-  colab_expired: ['Convite expirado', (who, name) => `O convite de "${name}" para ${who} expirou sem resposta.`]
+  colab_expired: ['Convite expirado', (who, name) => `O convite de "${name}" para ${who} expirou sem resposta.`],
+  colab_removed: ['Acesso removido', (who, name) => `${who} removeu você da playlist "${name}".`],
+  colab_left: ['Saída da playlist', (who, name) => `${who} saiu da playlist "${name}". As faixas continuam com você.`],
+  colab_deleted: ['Playlist excluída', (who, name) => `${who} excluiu a playlist "${name}".`]
 };
 function notify(to: string, actor: string, kind: string, list: Row) {
   const [title, body] = PAYLOADS[kind];
@@ -222,8 +225,22 @@ function handleRpc(name: string, userId: string, body: Record<string, unknown>):
     notify(guest, userId, 'colab_cancelled', list);
     return { status: 200, body: 'cancelled' };
   }
+  if (name === 'remove_guest') {
+    if (!list || list.owner_id !== userId || list.status !== 'active') return refuse('CL004');
+    const guest = String(list.guest_id);
+    toSolo(list);
+    notify(guest, userId, 'colab_removed', list);
+    return { status: 204 };
+  }
+  if (name === 'leave_playlist') {
+    if (!list || list.guest_id !== userId || list.status !== 'active') return refuse('CL004');
+    toSolo(list);
+    notify(String(list.owner_id), userId, 'colab_left', list);
+    return { status: 204 };
+  }
   if (name === 'delete_shared_playlist') {
     if (!list || list.owner_id !== userId) return refuse('CL004');
+    if (list.guest_id) notify(String(list.guest_id), userId, 'colab_deleted', list);
     shared.delete(String(list.id));
     for (const [key, row] of sharedTracks) if (row.playlist_id === list.id) sharedTracks.delete(key);
     return { status: 204 };
@@ -241,8 +258,9 @@ function handleShared(method: string, table: string, params: URLSearchParams, us
   if (table === 'shared_playlists') {
     if (method === 'GET') return { status: 200, body: [...shared.values()].filter((l) => member(l, userId) && matches(l, params)) };
     if (method === 'PATCH') {
-      for (const l of shared.values()) if (l.owner_id === userId && matches(l, params)) Object.assign(l, body as Row, { updated_at: stamp() });
-      return { status: 204 };
+      const changed: Row[] = [];
+      for (const l of shared.values()) if (l.owner_id === userId && matches(l, params)) changed.push(Object.assign(l, body as Row, { updated_at: stamp() }));
+      return { status: 200, body: changed };
     }
     const created: Row[] = [];
     for (const row of body as Row[]) {

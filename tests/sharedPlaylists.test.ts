@@ -23,6 +23,8 @@ import {
   wasInvited,
   writtenIds,
   saveWritten,
+  forgetList,
+  linkConfirmation,
   type SharedPlaylist
 } from '../src/utils/sharedPlaylists';
 import { noticeBody } from '../src/utils/notifications';
@@ -593,4 +595,68 @@ test('COLAB-4 AC7 INV-COLAB-08 R-2: o registro de um convite sem resposta não v
   assert.equal(createdAt, later);
   // So the first device's track 3, which that list never had from it, still goes there
   assert.deepEqual(writtenIds(storage, list({ createdAt: later })), []);
+});
+
+// ------------------------------------------------------- COLAB-5: remover, sair, excluir e liberar
+
+test('COLAB-5 AC1 AC2 INV-COLAB-10: remover, sair e excluir são só a função do banco: nenhuma playlist pessoal é tocada', async () => {
+  const { calls, remote } = fake({});
+  await remote.removeGuest(LIST);
+  await remote.leave(LIST);
+  await remote.deleteShared(LIST);
+  assert.deepEqual(calls.map((c) => [c.key, c.body]), [
+    ['POST /rpc/remove_guest', { p_playlist: LIST }],
+    ['POST /rpc/leave_playlist', { p_playlist: LIST }],
+    ['POST /rpc/delete_shared_playlist', { p_playlist: LIST }]
+  ]);
+});
+
+test('COLAB-5 AC1 INV-COLAB-10: sem rede as ações de vínculo falham na hora e não entram na fila', async () => {
+  const storage = memory();
+  const remote = createSharedRemote(CONFIG, async () => ({ id: ME, token: 'tok' }), (async () => {
+    throw new TypeError('offline');
+  }) as unknown as typeof fetch);
+  for (const action of [remote.removeGuest, remote.leave, remote.deleteShared]) await assert.rejects(action(LIST), RemoteError);
+  assert.deepEqual(loadOps(storage), []);
+});
+
+test('COLAB-5 AC1 INV-COLAB-10: excluir descarta o que esperava por aquela lista, e só por ela', () => {
+  const storage = memory();
+  const other = '44444444-4444-4444-8444-444444444444';
+  saveOps(storage, [
+    { opId: 'a', playlistId: LIST, kind: 'add', track: track(1), position: 0, addedAt: T0 },
+    { opId: 'b', playlistId: other, kind: 'remove', trackId: 'deezer-2', holdUntil: 0 }
+  ]);
+  saveWritten(storage, LIST, ['deezer-1'], T0);
+  saveWritten(storage, other, ['deezer-2'], T0);
+  forgetList(storage, LIST);
+  assert.deepEqual(loadOps(storage).map((o) => o.opId), ['b']);
+  assert.deepEqual(writtenIds(storage, list()), []);
+  assert.deepEqual(writtenIds(storage, list({ id: other })), ['deezer-2']);
+});
+
+test('COLAB-5 AC3 INV-COLAB-10: cada confirmação diz o efeito para as duas pessoas', () => {
+  const text = (action: 'delete' | 'remove' | 'leave', over: Partial<SharedPlaylist> = {}) =>
+    linkConfirmation(action, list(over), 'Ana').message;
+  assert.equal(text('delete'), 'Isto apaga "Treino" para você e para Ana. Não dá para desfazer.');
+  assert.equal(text('delete', { status: 'pending' }), 'Isto apaga "Treino" para você, e o convite a Ana deixa de valer. Não dá para desfazer.');
+  assert.equal(text('delete', { status: 'solo', guestId: null }), 'Isto apaga "Treino" da sua conta. As músicas continuam no app. Não dá para desfazer.');
+  assert.equal(text('remove'), 'Ana perde o acesso. As faixas ficam com você.');
+  assert.equal(text('leave'), 'Você perde o acesso a "Treino". As faixas que você adicionou ficam com Ana.');
+});
+
+test('COLAB-5 AC1 INV-COLAB-10: renomear a compartilhada vai pela fila, vale a última e não duplica', async () => {
+  const rename = (opId: string, name: string): TrackOp => ({ opId, playlistId: LIST, kind: 'rename', name });
+  const queued = queueOp(queueOp([], rename('a', 'Um')), rename('b', 'Dois'));
+  assert.deepEqual(queued.map((o) => o.opId), ['b']);
+  assert.equal(applyOps([list()], queued, ME)[0].name, 'Dois');
+  const storage = memory();
+  saveOps(storage, queued);
+  assert.deepEqual(loadOps(storage), queued);
+
+  const ok = fake({ 'PATCH /shared_playlists': () => new Response(JSON.stringify([{ id: LIST }]), { status: 200 }) });
+  await ok.remote.sendOp(queued[0]);
+  assert.deepEqual(ok.calls.map((c) => [c.key, c.body]), [['PATCH /shared_playlists', { name: 'Dois' }]]);
+  // RLS hides a row that is not the caller's: nothing changed is a refusal, not a success
+  await assert.rejects(fake({}).remote.sendOp(queued[0]), (error: RemoteError) => error.status === 403 && !error.retryable);
 });

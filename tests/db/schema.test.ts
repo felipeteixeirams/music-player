@@ -1038,3 +1038,57 @@ test('COLAB-2: 0007+0008+0009 num bloco só, duas vezes, com os grants padrão d
     await fresh.close();
   }
 });
+
+// ------------------------------------------------------------------ liberação (0010)
+
+test('COLAB-5 AC2 INV-COLAB-10: quem sai perde o acesso, e as faixas que adicionou ficam com a dona', () =>
+  colab(async () => {
+    await newShared(USER_A);
+    await invite(USER_A, USER_B);
+    await respond(USER_B, true);
+    await addTrack(USER_B, 'dela');
+    await act(USER_B, 'select public.leave_playlist($1)', [PL]);
+    assert.deepEqual(await seen(USER_B), { lists: 0, tracks: 0 });
+    assert.deepEqual(await seen(USER_A), { lists: 1, tracks: 1 });
+    await refused(addTrack(USER_B, 'outra', 2), '42501');
+  }));
+
+test('COLAB-5 AC4 INV-COLAB-11: cada conta recebe o aviso de liberação uma única vez, mesmo reaplicando a 0010', async () => {
+  const sql = readFileSync('supabase/migrations/0010_shared_playlists_release.sql', 'utf8');
+  const received = async () =>
+    (
+      await db.query<{ user_id: string; n: number; title: string; body: string }>(
+        `select user_id, count(*)::int as n, min(payload ->> 'title') as title, min(payload ->> 'body') as body
+           from public.user_notifications where kind = 'colab_release' group by user_id order by user_id`
+      )
+    ).rows;
+  const late = '00000000-0000-0000-0000-0000000000ee';
+  try {
+    await db.exec('delete from public.colab_release_notices');
+    const accounts = (await db.query<{ n: number }>('select count(*)::int as n from auth.users')).rows[0].n;
+    await db.exec(sql);
+    await db.exec(sql);
+    const first = await received();
+    assert.equal(first.length, accounts);
+    assert.ok(first.every((row) => row.n === 1));
+    assert.match(first[0].body, /nome e foto/);
+    assert.equal(first[0].title, 'Playlists colaborativas');
+
+    // The box drops notices after 90 days: that does not make the account due again
+    await db.exec(`delete from public.user_notifications`);
+    await db.exec(sql);
+    assert.deepEqual(await received(), []);
+
+    // An account that never got it (created after the first run) gets it, and only it
+    await db.exec(`insert into auth.users values ('${late}')`);
+    await db.exec(sql);
+    await db.exec(sql);
+    assert.deepEqual((await received()).map((row) => [row.user_id, row.n]), [[late, 1]]);
+
+    for (const role of ['anon', 'authenticated'] as const) {
+      await rejects(as(role, role === 'anon' ? null : USER_A, (q) => q.query('select * from public.colab_release_notices')), /permission denied/);
+    }
+  } finally {
+    await db.exec(`delete from auth.users where id = '${late}'; delete from public.user_notifications; delete from public.colab_release_notices`);
+  }
+});

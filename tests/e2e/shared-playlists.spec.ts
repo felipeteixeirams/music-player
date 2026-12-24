@@ -738,3 +738,131 @@ test('COLAB-4 AC7 INV-COLAB-08 R-2: convite gravado com a resposta perdida e sem
   await page.waitForTimeout(1500);
   expect((await state(request, user)).shared[0].tracks).toEqual(['deezer-2']);
 });
+
+// ------------------------------------------------------- COLAB-5: remover, sair, excluir
+
+const options = (page: Page) => page.getByRole('button', { name: 'Opções da playlist' });
+const menu = (page: Page) => page.getByRole('dialog', { name: 'Opções da playlist' });
+const confirm = (page: Page) => page.getByRole('alertdialog');
+
+test('COLAB-5 AC1 AC3 INV-COLAB-10: a dona remove a convidada, com confirmação, e fica com as faixas; ela não vê "Sair"', async ({ page, browser, request }) => {
+  const { owner, guest } = await couple(request);
+  await open(page, owner);
+  const other = await device(browser, guest);
+  await openPlaylist(other.page);
+  await addRock(page, /Treino/);
+  await openPlaylist(page);
+
+  await options(page).click();
+  await expect(menu(page).getByRole('button', { name: /Sair/ })).toHaveCount(0);
+  await menu(page).getByRole('button', { name: 'Remover Ana Convidada' }).click();
+  await expect(confirm(page)).toContainText('Ana Convidada perde o acesso. As faixas ficam com você.');
+  await confirm(page).getByRole('button', { name: 'Cancelar' }).click();
+  expect((await state(request, owner)).shared[0].status).toBe('active');
+
+  await options(page).click();
+  await menu(page).getByRole('button', { name: 'Remover Ana Convidada' }).click();
+  await confirm(page).getByRole('button', { name: 'Remover', exact: true }).click();
+  await expect(page.getByText('com Ana Convidada')).toHaveCount(0);
+  await expect(titles(page)).toHaveText(['Primeira Faixa', 'Segunda Faixa', 'Rock Um']);
+  await expect(page.getByRole('button', { name: 'Colaborar' })).toBeVisible();
+  expect((await state(request, owner)).shared[0]).toMatchObject({ status: 'solo', guest_id: null });
+
+  await wake(other.page);
+  await expect(other.page.getByText('Esta playlist não existe mais.')).toBeVisible();
+  await other.context.close();
+});
+
+test('COLAB-5 AC1 AC3 INV-COLAB-10: excluir diz o efeito para as duas, some para as duas e não toca nas playlists pessoais', async ({ page, browser, request }) => {
+  const { owner, guest } = await couple(request);
+  await seed(request, { personal: { userId: owner.id, id: crypto.randomUUID(), name: 'Estrada', tracks: [TRACKS[0]] } });
+  await open(page, owner);
+  const other = await device(browser, guest);
+  await openPlaylists(other.page);
+  await expect(sharedRow(other.page)).toBeVisible();
+  await openPlaylist(page);
+
+  await options(page).click();
+  await menu(page).getByRole('button', { name: 'Excluir playlist' }).click();
+  await expect(confirm(page)).toContainText('Isto apaga "Treino" para você e para Ana Convidada. Não dá para desfazer.');
+  await confirm(page).getByRole('button', { name: 'Excluir', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Nova playlist' })).toBeVisible();
+  await expect(sharedRow(page)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Estrada/ })).toBeVisible();
+  const after = await state(request, owner);
+  expect(after.shared).toEqual([]);
+  expect(after.playlists.map((p) => p.name)).toEqual(['Estrada']);
+  expect(after.playlist_tracks).toHaveLength(1);
+
+  await wake(other.page);
+  await expect(sharedRow(other.page)).toHaveCount(0);
+  await other.context.close();
+});
+
+test('COLAB-5 AC1 AC3 INV-COLAB-10: a dona renomeia a compartilhada e, com o convite pendente, pode excluí-la', async ({ page, request }) => {
+  const { owner } = await couple(request, 'pending');
+  await open(page, owner);
+  await openPlaylist(page);
+  await page.getByRole('button', { name: 'Renomear playlist' }).click();
+  await page.getByRole('textbox', { name: 'Nome da playlist' }).fill('Corrida');
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Corrida' })).toBeVisible();
+  // The account has the new name (read as the owner, like the app does)
+  const headers = { Authorization: `Bearer ${owner.session.access_token}` };
+  await expect
+    .poll(async () => (await (await request.get(`${MOCK_URL}/rest/v1/shared_playlists?owner_id=eq.${owner.id}`, { headers })).json()) as { name: string }[])
+    .toMatchObject([{ name: 'Corrida' }]);
+
+  await page.getByRole('button', { name: 'Excluir playlist' }).click();
+  await expect(confirm(page)).toContainText('o convite a Ana Convidada deixa de valer');
+  await confirm(page).getByRole('button', { name: 'Excluir', exact: true }).click();
+  await expect.poll(async () => (await state(request, owner)).shared).toEqual([]);
+});
+
+test('COLAB-5 AC2 AC3 INV-COLAB-10: a convidada sai, perde o acesso, e o que ela adicionou (até sem rede) fica com a dona', async ({ page, request }) => {
+  const { owner, guest } = await couple(request);
+  await open(page, guest);
+  await openPlaylists(page);
+  await expect(sharedRow(page)).toBeVisible();
+  await expect(options(page)).toHaveCount(0);
+  await nav(page, 'Início').click();
+  // The account takes no track for now: the addition waits on the device
+  await page.route('**/rest/v1/shared_playlist_tracks?on_conflict=*', (route) => route.abort());
+  await addRock(page, /Treino/);
+  await openPlaylist(page);
+  await expect(page.getByRole('button', { name: 'Renomear playlist' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Excluir playlist' })).toHaveCount(0);
+
+  const leave = async () => {
+    await options(page).click();
+    await expect(menu(page).getByRole('button', { name: /Excluir|Remover/ })).toHaveCount(0);
+    await menu(page).getByRole('button', { name: 'Sair da playlist' }).click();
+    await expect(confirm(page)).toContainText('Você perde o acesso a "Treino". As faixas que você adicionou ficam com Dona Bia.');
+    await confirm(page).getByRole('button', { name: 'Sair', exact: true }).click();
+  };
+  // While it cannot be sent, leaving would lose it: the person stays and is told
+  await leave();
+  await expect(page.getByRole('alert').filter({ hasText: 'ainda não foram enviadas' })).toBeVisible();
+  expect((await state(request, owner)).shared[0].status).toBe('active');
+
+  await page.unroute('**/rest/v1/shared_playlist_tracks?on_conflict=*');
+  await leave();
+  await expect(sharedRow(page)).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Nova playlist' })).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: 'não foi aceita' })).toHaveCount(0);
+  expect((await state(request, owner)).shared[0]).toMatchObject({ status: 'solo', tracks: ['deezer-1', 'deezer-2', 'deezer-11'] });
+});
+
+test('COLAB-5 AC1 INV-COLAB-10: sem rede excluir avisa e não fica para depois', async ({ page, request }) => {
+  const { owner } = await couple(request);
+  await open(page, owner);
+  await openPlaylist(page);
+  await options(page).click();
+  await menu(page).getByRole('button', { name: 'Excluir playlist' }).click();
+  await page.context().setOffline(true);
+  await confirm(page).getByRole('button', { name: 'Excluir', exact: true }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'Sem conexão' })).toBeVisible();
+  await page.context().setOffline(false);
+  await page.waitForTimeout(1500);
+  expect((await state(request, owner)).shared).toHaveLength(1);
+});
