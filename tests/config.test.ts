@@ -103,7 +103,7 @@ function services(options: { settings?: object | number; rest?: object | number 
   return { fetchImpl, calls };
 }
 const PATHS = Object.fromEntries(
-  ['/favorites', '/playlists', '/playlist_tracks', '/video_choices', '/play_history', '/video_cache', '/usage_daily', '/rpc/consume_resolve', '/rpc/refund_resolve', '/podcast_follows', '/podcast_progress', '/app_days', '/app_feedback', '/user_notifications'].map((p) => [p, {}])
+  ['/favorites', '/playlists', '/playlist_tracks', '/video_choices', '/play_history', '/video_cache', '/usage_daily', '/rpc/consume_resolve', '/rpc/refund_resolve', '/podcast_follows', '/podcast_progress', '/app_days', '/app_feedback', '/user_notifications', '/shared_playlists', '/shared_playlist_tracks'].map((p) => [p, {}])
 );
 const ids = (findings: { id: string; level: string }[], levelName: string) => findings.filter((f) => f.level === levelName).map((f) => f.id);
 
@@ -288,4 +288,15 @@ test('INV-CONFIG-01: a chave do Gemini é verificada: ausente ou vazia, ou com o
   assert.equal(level({ GEMINI_API_KEY: '   ' }, 'gemini-key'), 'warn');
   assert.equal(level({ GEMINI_API_KEY: 'MY_GEMINI_API_KEY' }, 'gemini-key'), 'warn');
   assert.equal(level({ GEMINI_API_KEY: 'AIzaSyEXEMPLO0123456789abcdef' }, 'gemini-key'), 'ok');
+});
+
+test('COLAB-1 AC8: migração das playlists compartilhadas ausente é só um aviso (migrations-shared-playlists); presente, nada a avisar', async () => {
+  const without = Object.fromEntries(Object.entries(PATHS).filter(([path]) => !path.startsWith('/shared_')));
+  const missing = await checkDeepConfig(GOOD, services({ settings: { disable_signup: true, external: { email: true } }, rest: { paths: without } }).fetchImpl);
+  assert.deepEqual(ids(missing, 'error'), []);
+  assert.deepEqual(ids(missing, 'warn'), ['migrations-shared-playlists']);
+  assert.match(missing.find((f) => f.id === 'migrations-shared-playlists')!.message, /0008_shared_playlists\.sql/);
+
+  const present = await checkDeepConfig(GOOD, services({ settings: { disable_signup: true, external: { email: true } }, rest: { paths: PATHS } }).fetchImpl);
+  assert.deepEqual(ids(present, 'warn'), []);
 });

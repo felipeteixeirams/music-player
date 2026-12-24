@@ -160,6 +160,8 @@ const APP_DAYS_PATHS = ['/app_days'];
 const APP_FEEDBACK_PATHS = ['/app_feedback'];
 /** The notice box (INV-NOT-01): without it the box says it is unavailable; nothing else breaks. */
 const USER_NOTIFICATIONS_PATHS = ['/user_notifications'];
+/** The shared playlists (INV-COLAB-01): without them there is no collaboration; personal playlists are not affected. */
+const SHARED_PLAYLIST_PATHS = ['/shared_playlists', '/shared_playlist_tracks'];
 
 /**
  * What the services say: the public key is accepted, sign-up is closed (the app is by invitation), the e-mail
@@ -220,6 +222,9 @@ export async function checkDeepConfig(env: Env = process.env, fetchImpl: typeof 
           }
           if (!USER_NOTIFICATIONS_PATHS.every((path) => path in (spec.paths as object))) {
             out.push(finding('migrations-user-notifications', 'warn', 'Falta no banco: user_notifications. Rode supabase/migrations/0007_user_notifications.sql no SQL Editor; sem ela a caixa de avisos aparece indisponível (o resto do app segue igual).'));
+          }
+          if (!SHARED_PLAYLIST_PATHS.every((path) => path in (spec.paths as object))) {
+            out.push(finding('migrations-shared-playlists', 'warn', 'Falta no banco: shared_playlists ou shared_playlist_tracks. Rode supabase/migrations/0008_shared_playlists.sql no SQL Editor; sem ela não há playlists colaborativas (o resto do app segue igual).'));
           }
           if (missing.length === 0) {
             out.push(

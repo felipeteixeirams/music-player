@@ -448,3 +448,314 @@ test('INV-NOT-03: só o servidor grava um aviso (notify_user), recusa aviso gran
     await db.exec('delete from public.user_notifications');
   }
 });
+
+// ------------------------------------------------------------------ playlists compartilhadas (0008)
+
+const USER_C = '00000000-0000-0000-0000-00000000000c';
+const PL = '20000000-0000-0000-0000-000000000001';
+
+/** Like `as`, but keeps what was written: the invitation flow spans several people. */
+async function act<T = Record<string, unknown>>(user: string, sql: string, params: unknown[] = []) {
+  await db.exec('begin');
+  try {
+    await db.exec('set local role authenticated');
+    await db.query(`select set_config('request.jwt.claim.sub', $1, true)`, [user]);
+    const result = await db.query<T>(sql, params);
+    await db.exec('commit');
+    return result;
+  } catch (error) {
+    await db.exec('rollback');
+    throw error;
+  }
+}
+
+/** Refused with the given SQLSTATE (the app tells the cases apart by it). */
+async function refused(promise: Promise<unknown>, code: string) {
+  await assert.rejects(promise, (error: Error & { code?: string }) => error.code === code);
+}
+
+async function colab(fn: () => Promise<void>) {
+  await db.exec(`insert into auth.users values ('${USER_C}') on conflict do nothing`);
+  try {
+    await fn();
+  } finally {
+    await db.exec(`
+      delete from public.shared_playlists;
+      delete from public.shared_invite_usage;
+      delete from public.user_notifications;
+    `);
+  }
+}
+
+const newShared = (owner: string, id = PL, name = 'Treino') =>
+  act(owner, `insert into public.shared_playlists (id, owner_id, name) values ($1, $2, $3)`, [id, owner, name]);
+const addTrack = (user: string, id: string, position = 1, playlist = PL) =>
+  act(user, `insert into public.shared_playlist_tracks (playlist_id, track_id, track, position) values ($1, $2, $3, $4)`, [
+    playlist,
+    id,
+    track(id),
+    position
+  ]);
+const invite = (owner: string, guest: string, playlist = PL) => act(owner, `select public.invite_to_playlist($1, $2)`, [playlist, guest]);
+const respond = async (guest: string, accept: boolean, playlist = PL) =>
+  (await act<{ r: string }>(guest, `select public.respond_to_invite($1, $2) as r`, [playlist, accept])).rows[0].r;
+const seen = async (user: string) => ({
+  lists: (await act(user, 'select 1 from public.shared_playlists')).rows.length,
+  tracks: (await act(user, 'select 1 from public.shared_playlist_tracks')).rows.length
+});
+const stateOf = async (playlist = PL) =>
+  (await db.query<{ status: string; guest_id: string | null }>(`select status, guest_id from public.shared_playlists where id = $1`, [playlist])).rows[0];
+type Notice = { user_id: string; kind: string; payload: Record<string, unknown> };
+const notices = async () =>
+  (await db.query<Notice>(`select user_id, kind, payload from public.user_notifications order by created_at, kind`)).rows;
+const age = (days: number) => db.exec(`update public.shared_playlists set invited_at = now() - interval '${days} days' where status = 'pending'`);
+/** `n` lists of `owner` already active with `guest` (written by the database owner, as a shortcut to the limit). */
+const seedActive = (owner: string, guest: string, n: number) =>
+  db.exec(`insert into public.shared_playlists (owner_id, guest_id, status, name)
+           select '${owner}', '${guest}', 'active', 'p' || g from generate_series(1, ${n}) g`);
+
+test('COLAB-1 AC1 INV-COLAB-01: só a dona e a convidada ativa leem a lista e as faixas; pendente e terceiro não leem', () =>
+  colab(async () => {
+    await newShared(USER_A);
+    await addTrack(USER_A, '1');
+    assert.deepEqual(await seen(USER_A), { lists: 1, tracks: 1 });
+    assert.deepEqual(await seen(USER_B), { lists: 0, tracks: 0 });
+    await invite(USER_A, USER_B);
+    assert.deepEqual(await seen(USER_B), { lists: 0, tracks: 0 }, 'pendente não lê');
+    await rejects(addTrack(USER_B, '2'), /row-level security/);
+    assert.equal(await respond(USER_B, true), 'accepted');
+    assert.deepEqual(await seen(USER_B), { lists: 1, tracks: 1 });
+    assert.deepEqual(await seen(USER_C), { lists: 0, tracks: 0 });
+    await rejects(addTrack(USER_C, '3'), /row-level security/);
+    assert.equal((await act(USER_C, `delete from public.shared_playlist_tracks`)).affectedRows, 0);
+    await as('anon', null, async (q) => {
+      await rejects(q.query('select * from public.shared_playlists'), /permission denied/);
+    });
+    await as('anon', null, async (q) => {
+      await rejects(q.query('select * from public.shared_playlist_tracks'), /permission denied/);
+    });
+  }));
+
+test('COLAB-1 AC2 INV-COLAB-01: o convite só muda por funções; nenhum cliente grava convite, estado ou aviso direto', () =>
+  colab(async () => {
+    await newShared(USER_A);
+    for (const sql of [
+      `insert into public.shared_playlists (owner_id, guest_id, status, name) values ('${USER_A}', '${USER_B}', 'active', 'x')`,
+      `update public.shared_playlists set guest_id = '${USER_B}'`,
+      `update public.shared_playlists set status = 'active'`,
+      `update public.shared_playlists set owner_id = '${USER_B}'`,
+      `update public.shared_playlists set invited_at = now()`,
+      `delete from public.shared_playlists`,
+      `insert into public.user_notifications (user_id, kind) values ('${USER_B}', 'colab_invite')`,
+      `select * from public.shared_invite_usage`,
+      `select public.colab_notify('${USER_B}', '${USER_A}', 'colab_invite', '${PL}', 'x')`,
+      `select public.colab_expire('${USER_A}')`
+    ]) {
+      await rejects(act(USER_A, sql), /permission denied/);
+    }
+    await rejects(
+      act(USER_B, `insert into public.shared_playlists (owner_id, name) values ($1, 'x')`, [USER_A]),
+      /row-level security/
+    );
+    for (const call of [
+      `invite_to_playlist('${PL}', '${USER_B}')`,
+      `respond_to_invite('${PL}', true)`,
+      `cancel_invite('${PL}')`,
+      `remove_guest('${PL}')`,
+      `leave_playlist('${PL}')`,
+      `delete_shared_playlist('${PL}')`,
+      `pending_invites()`
+    ]) {
+      await as('anon', null, async (q) => {
+        await rejects(q.query(`select public.${call}`), /permission denied/);
+      });
+    }
+    // Only the right person gets through each function
+    await refused(invite(USER_B, USER_C), 'CL004');
+    await refused(invite(USER_A, USER_A), 'CL005');
+    await refused(invite(USER_A, '00000000-0000-0000-0000-0000000000ff'), 'CL005');
+    await invite(USER_A, USER_B);
+    await refused(invite(USER_A, USER_C), 'CL003');
+    await refused(respond(USER_C, true), 'CL004');
+    await refused(respond(USER_A, true), 'CL004');
+    await refused(act(USER_B, `select public.cancel_invite($1)`, [PL]), 'CL004');
+    await refused(act(USER_A, `select public.remove_guest($1)`, [PL]), 'CL004');
+    await refused(act(USER_B, `select public.leave_playlist($1)`, [PL]), 'CL004');
+    await refused(act(USER_B, `select public.delete_shared_playlist($1)`, [PL]), 'CL004');
+    await respond(USER_B, true);
+    await refused(act(USER_B, `select public.remove_guest($1)`, [PL]), 'CL004');
+    await refused(act(USER_A, `select public.leave_playlist($1)`, [PL]), 'CL004');
+    assert.deepEqual(await stateOf(), { status: 'active', guest_id: USER_B });
+  }));
+
+test('COLAB-1 AC3 INV-COLAB-01: o limite de 10 (ativas mais convites pendentes da dona) recusa convite e aceite com CL001', () =>
+  colab(async () => {
+    await seedActive(USER_A, USER_C, 9);
+    await newShared(USER_A);
+    await invite(USER_A, USER_B); // the 10th, pending: it counts
+    const other = '20000000-0000-0000-0000-000000000002';
+    await newShared(USER_A, other);
+    await refused(invite(USER_A, USER_B, other), 'CL001');
+    // What she has as a guest counts too
+    await db.exec(`delete from public.shared_playlists; delete from public.shared_invite_usage`);
+    await seedActive(USER_C, USER_A, 10);
+    await newShared(USER_A);
+    await refused(invite(USER_A, USER_B), 'CL001');
+    // The guest's own limit is checked when she accepts, not when she is invited
+    await db.exec(`delete from public.shared_playlists; delete from public.shared_invite_usage`);
+    await seedActive(USER_C, USER_B, 10);
+    await newShared(USER_A);
+    await invite(USER_A, USER_B);
+    await refused(respond(USER_B, true), 'CL001');
+    assert.equal((await stateOf()).status, 'pending');
+    await db.exec(`delete from public.shared_playlists where id in (select id from public.shared_playlists where owner_id = '${USER_C}' limit 1)`);
+    assert.equal(await respond(USER_B, true), 'accepted');
+  }));
+
+test('COLAB-1 AC4: o 11º convite do dia é recusado com CL002, e cancelar não devolve a vaga', () =>
+  colab(async () => {
+    await newShared(USER_A);
+    for (let i = 0; i < 10; i += 1) {
+      await invite(USER_A, USER_B);
+      await act(USER_A, `select public.cancel_invite($1)`, [PL]);
+    }
+    await refused(invite(USER_A, USER_B), 'CL002');
+    assert.equal((await stateOf()).status, 'solo');
+    await db.exec(`update public.shared_invite_usage set day = day - 1`);
+    await invite(USER_A, USER_B);
+  }));
+
+test('COLAB-1 AC5: convite com mais de 30 dias, consultado ou respondido por qualquer das duas, é desfeito e avisa a dona uma vez', () =>
+  colab(async () => {
+    const expired = async () => (await notices()).filter((n) => n.kind === 'colab_expired');
+    await newShared(USER_A);
+    await addTrack(USER_A, '1');
+    for (const consult of [
+      () => respond(USER_B, true).then((r) => assert.equal(r, 'expired')),
+      () => act(USER_B, 'select * from public.pending_invites()').then((r) => assert.equal(r.rows.length, 0)),
+      () => act(USER_A, 'select * from public.pending_invites()').then((r) => assert.equal(r.rows.length, 0)),
+      () => act<{ r: string }>(USER_A, 'select public.cancel_invite($1) as r', [PL]).then((r) => assert.equal(r.rows[0].r, 'expired'))
+    ]) {
+      await db.exec('delete from public.user_notifications');
+      await invite(USER_A, USER_B);
+      await age(29);
+      assert.equal((await act(USER_B, 'select * from public.pending_invites()')).rows.length, 1, '29 dias ainda vale');
+      await age(31);
+      await consult();
+      await act(USER_A, 'select * from public.pending_invites()');
+      await act(USER_B, 'select * from public.pending_invites()');
+      assert.deepEqual(await stateOf(), { status: 'solo', guest_id: null });
+      assert.deepEqual((await expired()).map((n) => n.user_id), [USER_A]);
+    }
+    assert.deepEqual(await seen(USER_A), { lists: 1, tracks: 1 }, 'a dona fica com a lista e as faixas');
+  }));
+
+test('COLAB-1 AC6 INV-COLAB-06: cada mudança do vínculo avisa a outra pessoa, com título, texto e ids, sem e-mail', () =>
+  colab(async () => {
+    const run = async (action: () => Promise<unknown>, to: string, actor: string, kind: string) => {
+      await db.exec('delete from public.user_notifications');
+      await action();
+      const rows = await notices();
+      assert.deepEqual(rows.map((n) => [n.user_id, n.kind]), [[to, kind]]);
+      const { payload } = rows[0];
+      assert.equal(payload.playlistId, PL);
+      assert.equal(payload.actorId, actor);
+      assert.equal(payload.playlistName, 'Treino');
+      assert.equal(payload.trackCount, 1);
+      assert.ok(String(payload.title).length > 0 && String(payload.body).includes('Treino'));
+      assert.match(String(payload.body), /Alguém/);
+      assert.doesNotMatch(JSON.stringify(payload), /@/);
+    };
+    await newShared(USER_A);
+    await addTrack(USER_A, '1');
+    await run(() => invite(USER_A, USER_B), USER_B, USER_A, 'colab_invite');
+    await run(() => respond(USER_B, false), USER_A, USER_B, 'colab_declined');
+    await invite(USER_A, USER_B);
+    await run(() => act(USER_A, 'select public.cancel_invite($1)', [PL]), USER_B, USER_A, 'colab_cancelled');
+    await invite(USER_A, USER_B);
+    await age(31);
+    await run(() => act(USER_A, 'select * from public.pending_invites()'), USER_A, USER_B, 'colab_expired');
+    await invite(USER_A, USER_B);
+    await run(() => respond(USER_B, true), USER_A, USER_B, 'colab_accepted');
+    await run(() => act(USER_A, 'select public.remove_guest($1)', [PL]), USER_B, USER_A, 'colab_removed');
+    await invite(USER_A, USER_B);
+    await respond(USER_B, true);
+    await run(() => act(USER_B, 'select public.leave_playlist($1)', [PL]), USER_A, USER_B, 'colab_left');
+    await invite(USER_A, USER_B);
+    await respond(USER_B, true);
+    await run(() => act(USER_A, 'select public.delete_shared_playlist($1)', [PL]), USER_B, USER_A, 'colab_deleted');
+    assert.equal((await db.query('select 1 from public.shared_playlists')).rows.length, 0);
+    assert.equal((await db.query('select 1 from public.shared_playlist_tracks')).rows.length, 0);
+  }));
+
+test('COLAB-1 AC6: o nome de quem agiu vem de colab_actor_name, que a 0009 substitui, e reaplicar a 0008 não desfaz a troca', () =>
+  colab(async () => {
+    await db.exec(`create or replace function public.colab_actor_name(p_user uuid) returns text language sql stable as $$ select 'Ana' $$`);
+    try {
+      await db.exec(readFileSync('supabase/migrations/0008_shared_playlists.sql', 'utf8'));
+      await newShared(USER_A);
+      await invite(USER_A, USER_B);
+      assert.match(String((await notices())[0].payload.body), /^Ana /);
+      const pending = await act<{ owner_name: string; guest_name: string; name: string; track_count: number }>(USER_B, 'select * from public.pending_invites()');
+      assert.equal(pending.rows[0].owner_name, 'Ana');
+      assert.equal(pending.rows[0].name, 'Treino');
+      assert.equal(pending.rows[0].track_count, 0);
+    } finally {
+      await db.exec(`create or replace function public.colab_actor_name(p_user uuid) returns text language sql stable as $$ select 'Alguém'::text $$`);
+    }
+  }));
+
+test('COLAB-1 AC7 INV-COLAB-07: as duas inserem, movem e apagam; added_by é quem grava; só a dona renomeia e exclui', () =>
+  colab(async () => {
+    await newShared(USER_A);
+    await invite(USER_A, USER_B);
+    await respond(USER_B, true);
+    await addTrack(USER_A, '1', 1);
+    await act(USER_B, `insert into public.shared_playlist_tracks (playlist_id, track_id, track, position, added_by) values ($1, '2', $2, 2, $3)`, [PL, track('2'), USER_A]);
+    const by = await db.query<{ track_id: string; added_by: string }>('select track_id, added_by from public.shared_playlist_tracks order by track_id');
+    assert.deepEqual(by.rows.map((r) => r.added_by), [USER_A, USER_B]);
+    await rejects(act(USER_B, `update public.shared_playlist_tracks set added_by = $1`, [USER_A]), /permission denied/);
+    assert.equal((await act(USER_B, `update public.shared_playlist_tracks set position = 0.5 where track_id = '1'`)).affectedRows, 1);
+    assert.equal((await act(USER_A, `update public.shared_playlist_tracks set position = 0.25 where track_id = '2'`)).affectedRows, 1);
+    await rejects(act(USER_A, `update public.shared_playlist_tracks set position = 'NaN'`), /check/);
+    assert.equal((await act(USER_B, `delete from public.shared_playlist_tracks where track_id = '1'`)).affectedRows, 1);
+    assert.equal((await act(USER_B, `update public.shared_playlists set name = 'Outra'`)).affectedRows, 0);
+    assert.equal((await act(USER_A, `update public.shared_playlists set name = 'Corrida'`)).affectedRows, 1);
+  }));
+
+test('COLAB-1 AC7 INV-COLAB-07: 500 faixas por playlist; reenviar faixa já presente numa lista cheia não é erro', () =>
+  colab(async () => {
+    await newShared(USER_A);
+    await db.exec(`insert into public.shared_playlist_tracks (playlist_id, track_id, track, position)
+                   select '${PL}', g::text, json_build_object('id', g::text)::jsonb, g from generate_series(1, 500) g`);
+    await refused(addTrack(USER_A, 'x', 501), 'P0001');
+    const again = await act(USER_A, `insert into public.shared_playlist_tracks (playlist_id, track_id, track, position)
+                                     values ($1, '1', $2, 1) on conflict do nothing`, [PL, track('1')]);
+    assert.equal(again.affectedRows, 0);
+  }));
+
+test('COLAB-1 AC7: cada pessoa cria no máximo 100 listas compartilhadas (o teto das playlists pessoais)', () =>
+  colab(async () => {
+    await db.exec(`insert into public.shared_playlists (owner_id, name) select '${USER_A}', 'p' || g from generate_series(1, 100) g`);
+    await refused(newShared(USER_A), 'P0001');
+    await newShared(USER_B);
+  }));
+
+test('COLAB-1 AC1: conta apagada: a convidada sai e a lista volta à dona; a dona apagada leva a lista', () =>
+  colab(async () => {
+    const gone = '00000000-0000-0000-0000-0000000000dd';
+    await db.exec(`insert into auth.users values ('${gone}')`);
+    await newShared(USER_A);
+    await invite(USER_A, gone);
+    await respond(gone, true);
+    await addTrack(gone, '1');
+    await db.exec(`delete from auth.users where id = '${gone}'`);
+    assert.deepEqual(await stateOf(), { status: 'solo', guest_id: null });
+    assert.equal((await db.query<{ added_by: string | null }>('select added_by from public.shared_playlist_tracks')).rows[0].added_by, null);
+
+    await db.exec(`insert into auth.users values ('${gone}')`);
+    const theirs = '20000000-0000-0000-0000-000000000003';
+    await newShared(gone, theirs);
+    await db.exec(`delete from auth.users where id = '${gone}'`);
+    assert.equal(await stateOf(theirs), undefined);
+  }));
