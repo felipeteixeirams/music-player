@@ -121,8 +121,8 @@
   {
    "id": "COLAB-4",
    "titulo": "Editar a playlist a duas",
-   "fase": "decisao",
-   "faseDesde": "2026-12-23T23:44",
+   "fase": "pronto",
+   "faseDesde": "2026-12-24T18:56",
    "risco": "alto",
    "arquivos": [
     "src/components/AddToPlaylistSheet.tsx",

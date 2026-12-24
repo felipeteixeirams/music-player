@@ -103,6 +103,8 @@ A fila da esteira é local; esta seção é a cópia durável dos cartões. Todo
 - **AC3** IF faltar rede THEN a operação de faixa SHALL ficar numa fila local e ser reenviada sem duplicar; a recusada pelo banco SHALL ser descartada com aviso.
 - **AC4** WHEN as duas mexerem ao mesmo tempo THEN a ordem SHALL convergir na leitura seguinte.
 - **AC5** As playlists pessoais SHALL continuar no instantâneo da conta, sem mudança.
+- **AC6** WHEN a lista estiver compartilhada mas sem convidada ativa (convite pendente, ou voltou a ser só da dona) THEN a dona SHALL poder adicionar, remover e mover faixas como antes.
+- **AC7** O sistema SHALL não perder faixa enviada por outro aparelho durante o convite, nem trazer de volta faixa removida (app fechado no meio do convite, ou remoção sem rede numa playlist já movida). Riscos residuais do COLAB-3. A sincronização da conta (`userDataSync.ts`, `userDataRemote.ts`) faz parte dos arquivos deste cartão.
 
 ### COLAB-5: remover, sair, excluir e liberar (depende de COLAB-4)
 
