@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Bell, BarChart3, ChevronDown, ChevronRight, ChevronUp, Clock, Disc3, Download, ListMusic, Mic2, Music2, Pencil, Play, Plus, Podcast, Shuffle, Sparkles, Trash2 } from 'lucide-react';
+import { Bell, BarChart3, ChevronDown, ChevronRight, ChevronUp, Clock, Disc3, Download, ListMusic, Mic2, Music2, Pencil, Play, Plus, Podcast, Shuffle, Sparkles, Trash2, Users } from 'lucide-react';
 import type { Track } from '../types/music';
 import { groupByAlbum, groupByArtist, tracksOf, type LibraryGroup, type LibraryView } from '../utils/library';
 import { TrackList } from './TrackList';
@@ -12,6 +12,8 @@ import { ShowRow } from './PodcastsHome';
 import type { PodcastShowSummary } from '../types/music';
 import { StatsView } from './StatsView';
 import { NotificationsScreen } from './NotificationsScreen';
+import { InviteSheet } from './InviteSheet';
+import { partnerLabel, type SharedPlaylist } from '../utils/sharedPlaylists';
 import { useNotifications } from '../context/NotificationsContext';
 import { PlaylistSuggestions } from './PlaylistSuggestions';
 
@@ -67,18 +69,88 @@ const Row: React.FC<{ icon?: React.ReactNode; cover?: string; placeholder?: Reac
   </button>
 );
 
+/**
+ * A playlist that lives in the shared tables (COLAB-3): the owner's alone, waiting for an answer, or of the two.
+ * Playing only; changing its tracks comes with the next step (COLAB-4).
+ */
+const SharedPlaylistView: React.FC<{ list: SharedPlaylist; onPlay: LibraryScreenProps['onPlay']; onInvite: () => void }> = ({ list, onPlay, onInvite }) => {
+  const { me, invites, cancelInvite } = usePlaylists();
+  const { isShuffle, toggleShuffle } = useAudio();
+  const [problem, setProblem] = useState('');
+  const [busy, setBusy] = useState(false);
+  const owner = list.ownerId === me;
+  const guestName = invites.find((i) => i.playlistId === list.id)?.guestName ?? list.otherName ?? 'Alguém';
+
+  const cancel = async () => {
+    setBusy(true);
+    setProblem((await cancelInvite(list.id)) ?? '');
+    setBusy(false);
+  };
+
+  return (
+    <div>
+      {list.status !== 'solo' && (
+        <p className="flex items-center gap-1.5 px-4 pb-2 text-[13px] text-label-secondary">
+          <Users className="w-4 h-4 shrink-0" aria-hidden="true" />
+          <span className="min-w-0 break-words">
+            {list.status === 'pending' ? `Convite enviado a ${guestName} · aguardando` : `com ${list.otherName ?? 'Alguém'}`}
+          </span>
+        </p>
+      )}
+      <div className="px-4 pt-1 pb-2 flex items-center gap-2 flex-wrap">
+        <button
+          type="button"
+          onClick={() => list.tracks[0] && onPlay(list.tracks[0], list.tracks)}
+          disabled={list.tracks.length === 0}
+          className="flex items-center gap-1.5 px-5 py-2 rounded-full bg-accent text-white text-[15px] font-semibold disabled:opacity-40 active:scale-95 transition-transform"
+        >
+          <Play className="w-4 h-4 fill-current" aria-hidden="true" />
+          Tocar
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            if (!isShuffle) toggleShuffle();
+            onPlay(list.tracks[Math.floor(Math.random() * list.tracks.length)], list.tracks);
+          }}
+          disabled={list.tracks.length === 0}
+          className="flex items-center gap-1.5 px-4 py-2 rounded-full bg-fill-tertiary text-accent text-[15px] font-semibold disabled:opacity-40 active:scale-95 transition-transform"
+        >
+          <Shuffle className="w-4 h-4" aria-hidden="true" />
+          Aleatório
+        </button>
+        {owner && list.status === 'pending' && (
+          <button type="button" onClick={() => void cancel()} disabled={busy} className="min-h-[36px] px-4 py-2 rounded-full bg-fill-tertiary text-[15px] font-semibold text-label disabled:opacity-40">
+            Cancelar convite
+          </button>
+        )}
+        {owner && list.status === 'solo' && (
+          <button type="button" onClick={onInvite} aria-label="Colaborar" className="ml-auto w-10 h-10 rounded-full bg-fill-tertiary text-label flex items-center justify-center active:scale-90 transition-transform">
+            <Users className="w-4 h-4" />
+          </button>
+        )}
+      </div>
+      {problem && <p role="alert" className="px-4 pb-2 text-[13px] text-rose-500">{problem}</p>}
+      <TrackList tracks={list.tracks} emptyMessage="Esta playlist está vazia." onTrackSelect={(track) => onPlay(track, list.tracks)} />
+    </div>
+  );
+};
+
 /** The Library tab: a menu of sections, as in Apple Music, and the screen of each one. */
 export const LibraryScreen: React.FC<LibraryScreenProps> = ({ view, onNavigate, liked, recent, onClearHistory, onPlay, onOpenShow }) => {
-  const { playlists, createNew, rename, remove, addTrack, removeTrack, moveTrack, sortTracks, openSmartPlaylist, openSpotifyImport } = usePlaylists();
+  const { playlists, createNew, rename, remove, addTrack, removeTrack, moveTrack, sortTracks, openSmartPlaylist, openSpotifyImport, shared, sharing } = usePlaylists();
   const { isShuffle, toggleShuffle } = useAudio();
   const follows = usePodcastFollows();
   const { unread } = useNotifications();
   const [dialog, setDialog] = useState<'create' | 'rename' | 'delete' | 'clear' | null>(null);
   const [isReordering, setIsReordering] = useState(false);
+  // The playlist the invite sheet is open for: it stays open while the personal one turns into the shared one
+  const [inviting, setInviting] = useState<{ id: string; name: string } | null>(null);
 
   const activePlaylistId = view?.kind === 'playlist' ? view.id : null;
   useEffect(() => {
     setIsReordering(false);
+    setInviting(null);
   }, [activePlaylistId]);
 
   const fallbackSeedTracks = useMemo(() => {
@@ -101,7 +173,7 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({ view, onNavigate, 
     return (
       <nav className="px-4 py-2" aria-label="Seções da biblioteca">
         <Row icon={<Bell className="w-6 h-6" />} title="Avisos" count={unread} onClick={() => onNavigate({ kind: 'notifications' })} />
-        <Row icon={<ListMusic className="w-6 h-6" />} title="Playlists" count={playlists.length} onClick={() => onNavigate({ kind: 'playlists' })} />
+        <Row icon={<ListMusic className="w-6 h-6" />} title="Playlists" count={playlists.length + shared.length} onClick={() => onNavigate({ kind: 'playlists' })} />
         <Row icon={<Clock className="w-6 h-6" />} title="Reproduzidas recentemente" count={recent.length} onClick={() => onNavigate({ kind: 'recent' })} />
         <Row icon={<BarChart3 className="w-6 h-6" />} title="Estatísticas & Mais tocadas" count={recent.length} onClick={() => onNavigate({ kind: 'stats' })} />
         <Row icon={<Music2 className="w-6 h-6" />} title="Músicas favoritas" count={liked.length} onClick={() => onNavigate({ kind: 'songs' })} />
@@ -170,7 +242,19 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({ view, onNavigate, 
           />
         ))}
 
-        {playlists.length === 0 && (
+        {shared.map((list) => (
+          <Row
+            key={list.id}
+            cover={list.tracks[0]?.coverUrl}
+            placeholder={<ListMusic className="w-5 h-5" />}
+            title={list.name}
+            detail={partnerLabel(list)}
+            count={list.tracks.length}
+            onClick={() => onNavigate({ kind: 'playlist', id: list.id })}
+          />
+        ))}
+
+        {playlists.length + shared.length === 0 && (
           <p className="py-8 text-center text-[13px] text-label-secondary">
             Crie uma playlist e adicione faixas pelo botão de lista em qualquer música.
           </p>
@@ -196,11 +280,25 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({ view, onNavigate, 
 
   if (view.kind === 'playlist') {
     const playlist = playlists.find((p) => p.id === view.id);
+    const sharedList = shared.find((l) => l.id === view.id);
+    const inviteSheet = inviting && <InviteSheet playlist={inviting} onClose={() => setInviting(null)} onOpenPlaylist={(id) => onNavigate({ kind: 'playlist', id })} />;
+    if (!playlist && sharedList) {
+      return (
+        <>
+          <div>
+            <SharedPlaylistView list={sharedList} onPlay={onPlay} onInvite={() => setInviting(sharedList)} />
+          </div>
+          {inviteSheet}
+        </>
+      );
+    }
     if (!playlist) {
       return <p className="px-4 py-12 text-center text-[13px] text-label-secondary">Esta playlist não existe mais.</p>;
     }
 
+    // Both kinds return the sheet in the same place, so it is not remounted when the playlist moves
     return (
+      <>
       <div>
         <div className="px-4 pt-1 pb-2 flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-2">
@@ -271,6 +369,16 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({ view, onNavigate, 
             >
               <Pencil className="w-4 h-4" />
             </button>
+            {sharing !== 'off' && sharing !== 'unavailable' && (
+              <button
+                type="button"
+                onClick={() => setInviting({ id: playlist.id, name: playlist.name })}
+                aria-label="Colaborar"
+                className="w-10 h-10 rounded-full bg-fill-tertiary text-label flex items-center justify-center active:scale-90 transition-transform"
+              >
+                <Users className="w-4 h-4" />
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setDialog('delete')}
@@ -363,6 +471,8 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({ view, onNavigate, 
           />
         )}
       </div>
+      {inviteSheet}
+      </>
     );
   }
 

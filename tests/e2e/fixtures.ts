@@ -415,7 +415,9 @@ export async function stubApi(target: Page, options: { videoIds?: string[]; sign
 
   // Preview links signed by the catalog: the expired one is refused (as the real CDN does), the new one plays
   // The notice box (INV-NOT-01, INV-NOT-02): the notices the test seeds, and every "read" the page sends
+  // Without seeded notices the mock server answers: its collaboration functions write real ones (COLAB-3)
   await target.route('**/rest/v1/user_notifications*', (route) => {
+    if (!options.notices && !options.noticeReads) return route.continue();
     if (route.request().method() === 'PATCH') {
       options.noticeReads?.push(route.request().url());
       return route.fulfill({ status: 204, body: '' });

@@ -86,7 +86,7 @@ const MusicAppContent: React.FC = () => {
   } = useAudio();
   const { compact, expand } = useScrollChrome();
   const { isWidescreen } = useTvMode();
-  const { playlists } = usePlaylists();
+  const { playlists, shared } = usePlaylists();
   const { unread: unreadNotices } = useNotifications();
   const { recent: recentTracks, entries: historyEntries, clear: clearHistory } = usePlayHistory();
   const { storage } = useAuth();
@@ -383,7 +383,7 @@ const MusicAppContent: React.FC = () => {
     : activeCategory
     ? activeCategory.name
     : isLibraryTab
-    ? libraryTitle(libraryView, playlists)
+    ? libraryTitle(libraryView, [...playlists, ...shared])
     : { home: 'Início', radio: 'Rádio', library: 'Biblioteca', search: 'Buscar' }[activeTab];
 
   const remoteBackRef = useRef<() => boolean>(() => false);
@@ -494,7 +494,7 @@ const MusicAppContent: React.FC = () => {
                 ? artistStack[artistStack.length - 2].name
                 : 'Buscar'
               : isLibraryTab && libraryView
-              ? libraryTitle(libraryParent(libraryView), playlists)
+              ? libraryTitle(libraryParent(libraryView), [...playlists, ...shared])
               : { home: 'Início', radio: 'Rádio', library: 'Biblioteca', search: 'Buscar' }[activeTab]
           }
           showSearch={isSearchTab}
