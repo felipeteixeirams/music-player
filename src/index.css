@@ -144,6 +144,12 @@
   scrollbar-width: none;
 }
 
+/* The search field has the app's own clear button: the browser's native one would be a second "X" */
+input[type='search']::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
 /* Custom range slider styling for ultra-smooth scrubbers */
 input[type='range']::-webkit-slider-thumb {
   -webkit-appearance: none;

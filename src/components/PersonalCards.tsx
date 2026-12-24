@@ -18,7 +18,9 @@ export const PersonalCards: React.FC<{ mixes: PersonalMix[]; onOpen: (mix: Perso
   return (
     <section aria-label="Escolhidos para você" className="pt-3">
       <h2 className="px-4 pb-2 text-[22px] font-bold tracking-tight text-label">Escolhidos para você</h2>
-      <div className="flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      {/* A new first card (the feed or the history arrived) restarts the row at the beginning: scroll snapping would
+          otherwise keep the card already on screen in place, leaving the new one off to the left */}
+      <div key={mixes[0]?.id ?? 'empty'} className="flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {mixes.map((mix) => (
           <button
             key={mix.id}

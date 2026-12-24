@@ -190,3 +190,102 @@ test('LAYOUT-1 AC4: o rodapé de "Criar com IA" soma a folga da base do iPhone',
   // 16 px of the sheet plus the 34 px of the home indicator
   await expect(body).toHaveCSS('padding-bottom', '50px');
 });
+
+/** LAYOUT-2: what bothers, not what breaks. */
+
+/** x of the first card that is still on screen (past the 16 px gutter) of a horizontal carousel. */
+const firstVisibleCardX = (scroller: Locator) =>
+  scroller.evaluate((el) => {
+    const card = Array.from(el.children).find((child) => child.getBoundingClientRect().right > 16)!;
+    return Math.round(card.getBoundingClientRect().x);
+  });
+
+test('LAYOUT-2 AC1, INV-UI-18: sem feed salvo, "Escolhidos para você" começa no primeiro cartão', async ({ page }) => {
+  await stubApi(page);
+  // The feed arrives late: the card that uses it enters before the one already on screen
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route('**/api/feed*', async (route) => {
+    await held;
+    await route.fallback();
+  });
+  await page.goto('/');
+  const section = page.locator('section[aria-label="Escolhidos para você"]');
+  await expect(section.getByTestId('home-create-ai')).toBeVisible();
+  release();
+  const first = section.locator('[data-mix]').first();
+  await expect(first).toBeAttached();
+  await expect.poll(async () => Math.round((await first.boundingBox())!.x), { message: 'x do primeiro cartão' }).toBe(16);
+});
+
+test('LAYOUT-2 AC2, INV-UI-18: o primeiro cartão visível dos carrosséis fica alinhado aos títulos, também depois de rolar', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 667 });
+  await stubApi(page);
+  await page.goto('/');
+  const section = page.locator('section[aria-label="Top Hits"]');
+  const scroller = section.locator('.overflow-x-auto');
+  await expect(scroller).toBeVisible();
+  const titleX = Math.round((await section.getByRole('heading', { name: 'Top Hits' }).boundingBox())!.x);
+  expect(titleX).toBe(16);
+  await expect.poll(() => firstVisibleCardX(scroller), { message: 'ao abrir' }).toBe(16);
+
+  await scroller.evaluate((el) => el.scrollTo({ left: 150, behavior: 'instant' }));
+  await expect.poll(() => scroller.evaluate((el) => el.scrollLeft), { message: 'rolou' }).toBeGreaterThan(100);
+  await expect.poll(() => firstVisibleCardX(scroller), { message: 'depois de rolar' }).toBe(16);
+});
+
+test('LAYOUT-2 AC3, INV-UI-19: o campo de busca tem um só "X" (sem o nativo do navegador)', async ({ page }) => {
+  // Without the microphone, the spot of the native clear button is not covered by anything of the app
+  await page.addInitScript(() => {
+    for (const name of ['SpeechRecognition', 'webkitSpeechRecognition']) Object.defineProperty(window, name, { value: undefined });
+  });
+  await stubApi(page);
+  await page.goto('/');
+  await nav(page, 'Buscar').click();
+  const input = page.getByRole('searchbox', { name: 'Buscar' });
+  await input.fill('abc');
+  await expect(page.getByRole('button', { name: 'Limpar busca' })).toHaveCount(1);
+  // The native button sits at the end of the text area, just before the 64 px reserved for the app's buttons
+  const box = (await input.boundingBox())!;
+  await input.hover();
+  for (const fromEnd of [68, 72, 76]) await page.mouse.click(box.x + box.width - fromEnd, box.y + box.height / 2);
+  await expect(input).toHaveValue('abc');
+});
+
+test('LAYOUT-2 AC4, INV-UI-20: abaixo de 420 px as listas escondem a duração e mantêm os três botões', async ({ page }) => {
+  await stubApi(page);
+  await page.goto('/');
+  const list = page.locator('section[aria-label="Mix das coleções"]');
+  const row = list.locator('[role=button]').first();
+  const duration = row.getByText('03:00', { exact: true });
+  await expect(row).toBeAttached();
+  await row.scrollIntoViewIfNeeded();
+
+  for (const width of [320, 375, 419, 420, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    if (width < 420) await expect(duration, `duração em ${width}px`).toBeHidden();
+    else await expect(duration, `duração em ${width}px`).toBeVisible();
+    for (const name of [/^Adicionar .* a uma playlist$/, /favoritos$/, /^Mais ações de /]) {
+      await expect(row.getByRole('button', { name }), `botão em ${width}px`).toBeVisible();
+    }
+  }
+});
+
+for (const [label, key, value] of [
+  ['claro', 'aurastream_appearance', 'light'],
+  ['escuro', 'aurastream_appearance', 'dark'],
+  ['Clássico Azul', 'aurastream_theme', 'azul'],
+  ['Clássico Ferro', 'aurastream_theme', 'ferro']
+]) {
+  test(`LAYOUT-2 AC5, INV-UI-21: o cartão "Importar do Spotify" tem contraste de 4,5:1 no ${label}`, async ({ page }) => {
+    await page.addInitScript(([k, v]) => localStorage.setItem(k, v), [key, value]);
+    await stubApi(page);
+    await page.goto('/');
+    await nav(page, 'Biblioteca').click();
+    await page.getByRole('button', { name: /^Playlists/ }).click();
+    const card = page.getByRole('button', { name: /^Importar do Spotify/ });
+    for (const text of ['Importar do Spotify', 'Cole o link de uma playlist pública para sincronizar']) {
+      expect((await contrast(card.getByText(text))).ratio, text).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+}

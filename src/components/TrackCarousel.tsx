@@ -58,7 +58,7 @@ export const TrackCarousel: React.FC<TrackCarouselProps> = ({
       </div>
 
       {/* Smooth Horizontal Carousel */}
-      <div className="flex gap-3 px-4 overflow-x-auto scroll-smooth snap-x snap-mandatory no-scrollbar pb-2 pt-1">
+      <div className="flex gap-3 scroll-px-4 px-4 overflow-x-auto scroll-smooth snap-x snap-mandatory no-scrollbar pb-2 pt-1">
         {tracks.map((track) => {
           const isThisTrackPlaying = currentTrack?.id === track.id && isPlaying;
           const isThisTrackActive = currentTrack?.id === track.id;
