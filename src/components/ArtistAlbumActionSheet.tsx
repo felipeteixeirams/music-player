@@ -56,7 +56,7 @@ export const ArtistAlbumActionSheet: React.FC<ArtistAlbumActionSheetProps> = ({
       aria-label="Opções da faixa"
     >
       <div
-        className="w-full max-w-lg mx-auto bg-elevated-1 border-t border-separator/40 rounded-t-[28px] p-4 pt-2.5 pb-[max(1.25rem,var(--safe-bottom))] shadow-2xl flex flex-col gap-3 animate-in slide-in-from-bottom duration-300"
+        className="w-full max-w-lg mx-auto bg-elevated border-t border-separator/40 rounded-t-[28px] p-4 pt-2.5 pb-[max(1.25rem,var(--safe-bottom))] shadow-2xl flex flex-col gap-3 animate-in slide-in-from-bottom duration-300"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Grab Handle */}

@@ -269,9 +269,10 @@ input[type='range']::-moz-range-thumb {
   100% { transform: scale(1.04); opacity: 0.55; }
 }
 
-/* Smooth page enter transition */
+/* Smooth page enter transition. Fill "backwards" only (INV-UI-16): a transform animation that keeps filling after the
+   end turns the element into the containing block of the `fixed` menus and dialogs inside it */
 .page-enter {
-  animation: page-fade-up 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: page-fade-up 0.22s cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
 @keyframes page-fade-up {

@@ -166,12 +166,12 @@ export const SmartPlaylistSheet: React.FC<SmartPlaylistSheetProps> = ({ onOpenPl
 
   return (
     <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center sm:justify-center p-0 sm:p-4 animate-in fade-in duration-200">
-      <div className="w-full max-w-lg bg-[#141418] border-t sm:border border-white/10 rounded-t-3xl sm:rounded-3xl max-h-[92vh] flex flex-col overflow-hidden shadow-2xl">
+      <div role="dialog" aria-label="Criar com IA" className="w-full max-w-lg bg-elevated text-label border-t sm:border border-separator rounded-t-3xl sm:rounded-3xl max-h-[92vh] flex flex-col overflow-hidden shadow-2xl">
         <div className="sm:hidden pt-3 pb-1 flex justify-center">
-          <div className="w-10 h-1 bg-white/20 rounded-full" />
+          <div className="w-10 h-1 bg-label-tertiary rounded-full" />
         </div>
 
-        <div className="flex items-center justify-between px-5 py-3.5 border-b border-white/10">
+        <div className="flex items-center justify-between px-5 py-3.5 border-b border-separator">
           <div className="flex items-center gap-2">
             <Sparkles className="w-5 h-5 text-accent" aria-hidden="true" />
             <h2 className="text-[17px] font-semibold text-label">Criar com IA</h2>
@@ -179,17 +179,17 @@ export const SmartPlaylistSheet: React.FC<SmartPlaylistSheetProps> = ({ onOpenPl
           <button
             type="button"
             onClick={close}
-            className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-label-secondary hover:text-label active:scale-95 transition-transform"
+            className="w-8 h-8 rounded-full bg-fill-tertiary flex items-center justify-center text-label-secondary hover:text-label active:scale-95 transition-transform"
             aria-label="Fechar"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
+        <div className="flex-1 overflow-y-auto px-5 pt-4 pb-[calc(1rem+var(--safe-bottom))] space-y-4">
           {error && (
-            <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/20 flex items-start gap-2.5 text-[13px] text-red-400">
-              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 flex items-start gap-2.5 text-[13px] text-label">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-500" />
               <span>{error}</span>
             </div>
           )}
@@ -207,7 +207,7 @@ export const SmartPlaylistSheet: React.FC<SmartPlaylistSheetProps> = ({ onOpenPl
                   maxLength={300}
                   rows={3}
                   placeholder="Ex.: músicas calmas para estudar à noite"
-                  className="w-full p-3 rounded-2xl bg-white/5 border border-white/10 text-[15px] text-label placeholder-label-tertiary focus:outline-none focus:border-accent resize-none"
+                  className="w-full p-3 rounded-2xl bg-fill-tertiary border border-separator text-[15px] text-label placeholder:text-label/70 focus:outline-none focus:border-accent resize-none"
                 />
               </div>
               <div className="flex flex-wrap gap-2">
@@ -216,7 +216,7 @@ export const SmartPlaylistSheet: React.FC<SmartPlaylistSheetProps> = ({ onOpenPl
                     key={example}
                     type="button"
                     onClick={() => setPrompt(example)}
-                    className="px-3 py-1.5 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-[12px] text-label-secondary active:scale-95 transition-transform"
+                    className="px-3 py-1.5 rounded-full bg-fill-tertiary hover:bg-fill-secondary border border-separator text-[12px] text-label active:scale-95 transition-transform"
                   >
                     {example}
                   </button>
@@ -253,17 +253,22 @@ export const SmartPlaylistSheet: React.FC<SmartPlaylistSheetProps> = ({ onOpenPl
                   maxLength={60}
                   placeholder="Nome da playlist"
                   aria-invalid={titleTaken}
-                  className="w-full text-[19px] font-bold text-label bg-transparent border-b border-white/15 focus:border-accent focus:outline-none transition-colors pb-1"
+                  className="w-full text-[19px] font-bold text-label bg-transparent border-b border-separator focus:border-accent focus:outline-none transition-colors pb-1 placeholder:text-label/70"
                 />
-                {titleTaken && <p className="text-[12px] text-red-400">Você já tem uma playlist com esse nome. Escolha outro.</p>}
+                {titleTaken && (
+                  <p className="flex items-center gap-1.5 text-[12px] text-label">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0 text-red-500" aria-hidden="true" />
+                    <span>Você já tem uma playlist com esse nome. Escolha outro.</span>
+                  </p>
+                )}
               </div>
 
-              <div className="flex items-center justify-between text-[13px] text-label-secondary">
+              <div className="flex items-center justify-between text-[13px] text-label/70">
                 <span>{tracks.length} músicas</span>
-                <span className="text-[12px] text-label-tertiary">Toque em ▶ para ouvir 30 s</span>
+                <span className="text-[12px]">Toque em ▶ para ouvir 30 s</span>
               </div>
 
-              <div className="divide-y divide-white/5 max-h-[40vh] overflow-y-auto rounded-2xl bg-white/[0.02] border border-white/5">
+              <div className="divide-y divide-separator max-h-[40vh] overflow-y-auto rounded-2xl border border-separator">
                 {tracks.map((track) => {
                   const playing = previewingId === track.id;
                   return (
@@ -271,7 +276,7 @@ export const SmartPlaylistSheet: React.FC<SmartPlaylistSheetProps> = ({ onOpenPl
                       <button
                         type="button"
                         onClick={() => handleTogglePreview(track)}
-                        className="relative w-11 h-11 rounded-lg overflow-hidden shrink-0 bg-white/10 group flex items-center justify-center"
+                        className="relative w-11 h-11 rounded-lg overflow-hidden shrink-0 bg-fill-tertiary group flex items-center justify-center"
                         aria-label={playing ? `Pausar prévia de ${track.title}` : `Ouvir prévia de ${track.title}`}
                       >
                         {track.coverUrl ? (
@@ -285,12 +290,12 @@ export const SmartPlaylistSheet: React.FC<SmartPlaylistSheetProps> = ({ onOpenPl
                       </button>
                       <div className="min-w-0 flex-1">
                         <span className="block text-[14px] font-medium text-label truncate">{track.title}</span>
-                        <span className="block text-[12px] text-label-secondary truncate">{track.artist}</span>
+                        <span className="block text-[12px] text-label/70 truncate">{track.artist}</span>
                       </div>
                       <button
                         type="button"
                         onClick={() => handleRemove(track.id)}
-                        className="w-9 h-9 rounded-full flex items-center justify-center text-label-tertiary hover:text-red-400 transition-colors"
+                        className="w-9 h-9 rounded-full flex items-center justify-center text-label-secondary hover:text-red-500 transition-colors"
                         aria-label={`Remover ${track.title}`}
                       >
                         <Trash2 className="w-4 h-4" />
@@ -300,13 +305,18 @@ export const SmartPlaylistSheet: React.FC<SmartPlaylistSheetProps> = ({ onOpenPl
                 })}
               </div>
 
-              {addError && <p className="text-[12px] text-red-400">{addError}</p>}
+              {addError && (
+                <p className="flex items-center gap-1.5 text-[12px] text-label">
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0 text-red-500" aria-hidden="true" />
+                  <span>{addError}</span>
+                </p>
+              )}
 
               <button
                 type="button"
                 onClick={handleAddMore}
                 disabled={adding}
-                className="w-full h-11 rounded-2xl bg-white/5 hover:bg-white/10 text-label text-[14px] font-medium flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
+                className="w-full h-11 rounded-2xl bg-fill-tertiary hover:bg-fill-secondary text-label text-[14px] font-medium flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
               >
                 {adding ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <Plus className="w-4 h-4" aria-hidden="true" />}
                 <span>{adding ? 'Buscando mais…' : `Adicionar ${ADD_MORE_SIZE} músicas`}</span>
