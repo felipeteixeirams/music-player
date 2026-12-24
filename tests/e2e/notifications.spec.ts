@@ -4,7 +4,7 @@ import { nav, openLibrary, stubApi } from './fixtures';
 const UNREAD = { id: '11111111-1111-4111-8111-111111111111', kind: 'invite', payload: { title: 'Ana convidou você', body: 'Festa de sábado' }, created_at: '2026-11-18T12:00:00.000Z', read_at: null };
 const READ = { id: '22222222-2222-4222-8222-222222222222', kind: 'invite', payload: { title: 'Bruno recusou' }, created_at: '2026-11-10T12:00:00.000Z', read_at: '2026-11-10T13:00:00.000Z' };
 
-test('INV-NOT-01: um aviso novo aparece no Início, a caixa mostra a lista e marca como lido ao abrir', async ({ page }) => {
+test('AC3 INV-NOT-01: um aviso novo aparece no Início, a caixa mostra a lista e marca como lido ao abrir', async ({ page }) => {
   const reads: string[] = [];
   await stubApi(page, { notices: [UNREAD, READ], noticeReads: reads });
   await page.goto('/');
@@ -44,7 +44,7 @@ test('INV-NOT-01: sem avisos, a caixa diz que não há nenhum', async ({ page })
   await expect(page.getByRole('button', { name: /aviso novo/ })).toHaveCount(0);
 });
 
-test('INV-NOT-01: sem a tabela no banco, a caixa diz que está indisponível e o app segue', async ({ page }) => {
+test('AC4 INV-NOT-01: sem a tabela no banco, a caixa diz que está indisponível e o app segue', async ({ page }) => {
   await stubApi(page);
   // Registered after stubApi, so it answers first
   await page.route('**/rest/v1/user_notifications*', (route) =>

@@ -1,5 +1,7 @@
 # Conserto da caixa de avisos (AVISOS-1)
 
+Status: **consertado em 2026-12-24** (os dois arquivos voltaram à versão anterior a `e17c32b`; não testado com o Supabase real nem no iPhone).
+
 Do master [Contas e dados](../../masters/accounts-and-data.md). É um defeito, não uma regra nova: o comportamento esperado são os invariantes INV-NOT-01 a 03 do master.
 
 ## O defeito
