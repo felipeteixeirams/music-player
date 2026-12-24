@@ -97,6 +97,8 @@ Leia [Contratos, mappers e testes](../specs/current/music-integration-contracts.
 - matriz de testes e critérios de aceite;
 - limitações da validação já executada.
 
+Leia a [Análise crítica do produto](../specs/current/product-analysis.spec.md) para as lacunas de produto e negócio levantadas em 2026-12-23 e o que o usuário decidiu sobre elas.
+
 Leia [Auditoria de desempenho](../specs/current/performance-audit.spec.md) para o que pesa no app (JavaScript, capas, telas carregadas na abertura, re-renderizações), o que foi medido, o que não foi (o iPhone) e o plano por custo e ganho.
 
 Leia [Fontes de áudio, descobertas e decisões](../specs/current/audio-sources-decisions.spec.md) para saber de onde vem o áudio, por que o iOS o pausa em segundo plano, o que foi medido no aparelho, as opções avaliadas (extração de stream, Spotify, Apple Music, Capacitor, arquivos próprios, rádios) com a decisão de cada uma, e as frentes em aberto.
