@@ -1,6 +1,6 @@
 # Especificação: playlists colaborativas (esboço revisado)
 
-Status: **decidida em 2026-12-23, implementação em etapas**: feitos a caixa de avisos (fase 0), o banco (COLAB-1) e o perfil (COLAB-2), os dois em 2026-12-24 com as migrações `0008` e `0009` aplicadas no Supabase; convidar, aceitar e recusar (COLAB-3) implementado no branch, sem ir à `main` até os cartões 4 e 5. Primeira versão em 2026-11-02; **revisada no mesmo dia com as decisões do usuário** (seção abaixo). Pertence ao master [Contas e dados](../../masters/accounts-and-data.md). Rótulos de evidência: 🔎 lido no código deste repositório; 📖 fonte externa; 💭 hipótese ou estimativa minha, não medida.
+Status: **decidida em 2026-12-23, implementação em etapas**: feitos a caixa de avisos (fase 0), o banco (COLAB-1) e o perfil (COLAB-2), os dois em 2026-12-24 com as migrações `0008` e `0009` aplicadas no Supabase; convidar, aceitar e recusar (COLAB-3) e editar a duas (COLAB-4) implementados no branch, sem ir à `main` até o cartão 5. Primeira versão em 2026-11-02; **revisada no mesmo dia com as decisões do usuário** (seção abaixo). Pertence ao master [Contas e dados](../../masters/accounts-and-data.md). Rótulos de evidência: 🔎 lido no código deste repositório; 📖 fonte externa; 💭 hipótese ou estimativa minha, não medida.
 
 ## Objetivo
 
@@ -92,7 +92,7 @@ A fila da esteira é local; esta seção é a cópia durável dos cartões. Todo
 **Como ficou (2026-12-24):**
 
 - Mudança da pessoal (L10): a lista compartilhada leva o mesmo id; grava as faixas, convida e só então a pessoal é apagada, quando a lista é lida com o convite. Recusa do banco desfaz a lista recém-criada. Outro aparelho da mesma conta acrescenta só as faixas que nunca enviou (as já enviadas que faltam na compartilhada foram tiradas de propósito) e não recria a pessoal; se o envio dele é recusado porque a playlist saiu da conta, as outras mudanças do mesmo envio seguem (INV-COLAB-08). Uma lista só da dona que nunca chegou ao convite (envio cortado pela rede) não é mostrada, e a tentativa seguinte a reaproveita.
-- Enquanto o COLAB-4 não vier, a lista compartilhada (inclusive a que voltou a ser só da dona) só toca: não recebe, remove nem reordena faixas, não aparece em "Adicionar à playlist", e não se renomeia nem se apaga (isso é do COLAB-5). É o que impede liberar este cartão sozinho: a L10 diz que a dona edita normalmente enquanto espera.
+- Até o COLAB-4 (abaixo), a lista compartilhada (inclusive a que voltou a ser só da dona) só toca: não recebe, remove nem reordena faixas, não aparece em "Adicionar à playlist", e não se renomeia nem se apaga (isso é do COLAB-5). É o que impede liberar este cartão sozinho: a L10 diz que a dona edita normalmente enquanto espera.
 - "Aceitar" sem nome e foto explica, abre a edição do perfil e, completo o perfil, conclui o aceite. "Recusar" não exige perfil.
 - As últimas listas lidas ficam no armazenamento da conta no aparelho, para aparecerem sem rede.
 
@@ -105,6 +105,13 @@ A fila da esteira é local; esta seção é a cópia durável dos cartões. Todo
 - **AC5** As playlists pessoais SHALL continuar no instantâneo da conta, sem mudança.
 - **AC6** WHEN a lista estiver compartilhada mas sem convidada ativa (convite pendente, ou voltou a ser só da dona) THEN a dona SHALL poder adicionar, remover e mover faixas como antes.
 - **AC7** O sistema SHALL não perder faixa enviada por outro aparelho durante o convite, nem trazer de volta faixa removida (app fechado no meio do convite, ou remoção sem rede numa playlist já movida). Riscos residuais do COLAB-3. A sincronização da conta (`userDataSync.ts`, `userDataRemote.ts`) faz parte dos arquivos deste cartão.
+
+**Como ficou (2026-12-24, sem SQL novo):**
+
+- Quem vê a lista compartilhada edita: adiciona pela folha "Adicionar à playlist", remove pela linha e move em "Reordenar" (sem "A–Z" nem "Músicas Sugeridas", que continuam só nas pessoais). A lista aparece em trechos "Adicionada(s) por você / <nome>".
+- "Desfazer": a remoção fica 6 s na fila antes de sair (ou sai quando o app vai para o fundo); desfazer a descarta, e a faixa volta ao lugar com quem a adicionou (o banco força `added_by`, então regravar trocaria o nome).
+- Fila e ordem: INV-COLAB-02 a 04 no master. A leitura e o envio correm em sequência, para uma leitura não desfazer na tela o que acabou de sair.
+- AC7: ver INV-COLAB-08 no master, com as duas janelas de uma chamada que sobram.
 
 ### COLAB-5: remover, sair, excluir e liberar (depende de COLAB-4)
 
