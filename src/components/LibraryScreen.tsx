@@ -13,7 +13,7 @@ import type { PodcastShowSummary } from '../types/music';
 import { StatsView } from './StatsView';
 import { NotificationsScreen } from './NotificationsScreen';
 import { InviteSheet } from './InviteSheet';
-import { partnerLabel, type SharedPlaylist } from '../utils/sharedPlaylists';
+import { adderGroups, partnerLabel, type SharedPlaylist } from '../utils/sharedPlaylists';
 import { useNotifications } from '../context/NotificationsContext';
 import { PlaylistSuggestions } from './PlaylistSuggestions';
 
@@ -69,13 +69,59 @@ const Row: React.FC<{ icon?: React.ReactNode; cover?: string; placeholder?: Reac
   </button>
 );
 
+/** The playlist's tracks with arrows to move each one up or down. */
+const ReorderList: React.FC<{ tracks: Track[]; onMove: (from: number, to: number) => void }> = ({ tracks, onMove }) => (
+  <div className="px-4 py-2 space-y-2">
+    <p className="text-xs text-label-secondary">Toque nas setas para mover a faixa para cima ou para baixo:</p>
+    <ul className="space-y-1.5" aria-label="Reordenar faixas da playlist">
+      {tracks.map((track, idx) => (
+        <li key={track.id} className="flex items-center justify-between gap-3 p-2 rounded-card bg-elevated">
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="text-xs text-label-secondary font-mono w-5 text-center">{idx + 1}</span>
+            <RemoteImage src={track.coverUrl} alt="" className="w-10 h-10 rounded object-cover" />
+            <div className="min-w-0">
+              <p className="text-sm font-medium text-label truncate">{track.title}</p>
+              <p className="text-xs text-label-secondary truncate">{track.artist}</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={() => idx > 0 && onMove(idx, idx - 1)}
+              disabled={idx === 0}
+              aria-label={`Mover ${track.title} para cima`}
+              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg bg-fill-tertiary text-label disabled:opacity-30 active:scale-90"
+            >
+              <ChevronUp className="w-5 h-5" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={() => idx < tracks.length - 1 && onMove(idx, idx + 1)}
+              disabled={idx === tracks.length - 1}
+              aria-label={`Mover ${track.title} para baixo`}
+              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg bg-fill-tertiary text-label disabled:opacity-30 active:scale-90"
+            >
+              <ChevronDown className="w-5 h-5" aria-hidden="true" />
+            </button>
+          </div>
+        </li>
+      ))}
+    </ul>
+  </div>
+);
+
 /**
- * A playlist that lives in the shared tables (COLAB-3): the owner's alone, waiting for an answer, or of the two.
- * Playing only; changing its tracks comes with the next step (COLAB-4).
+ * A playlist that lives in the shared tables: the owner's alone, waiting for an answer, or of the two (COLAB-3). Who
+ * can see it can add, remove and move its tracks, and each stretch says who added it (COLAB-4).
  */
 const SharedPlaylistView: React.FC<{ list: SharedPlaylist; onPlay: LibraryScreenProps['onPlay']; onInvite: () => void }> = ({ list, onPlay, onInvite }) => {
-  const { me, invites, cancelInvite } = usePlaylists();
+  const { me, invites, cancelInvite, removeTrack, moveTrack, refreshShared } = usePlaylists();
   const { isShuffle, toggleShuffle } = useAudio();
+  const [reordering, setReordering] = useState(false);
+  // Opening the playlist reads what the other person changed (COLAB-4)
+  useEffect(() => {
+    void refreshShared();
+  }, [list.id, refreshShared]);
   const [problem, setProblem] = useState('');
   const [busy, setBusy] = useState(false);
   const owner = list.ownerId === me;
@@ -119,6 +165,18 @@ const SharedPlaylistView: React.FC<{ list: SharedPlaylist; onPlay: LibraryScreen
           <Shuffle className="w-4 h-4" aria-hidden="true" />
           Aleatório
         </button>
+        {list.tracks.length > 1 && (
+          <button
+            type="button"
+            onClick={() => setReordering((prev) => !prev)}
+            aria-pressed={reordering}
+            className={`min-h-[36px] px-3.5 py-1.5 rounded-full text-xs font-semibold transition-colors ${
+              reordering ? 'bg-accent text-white' : 'bg-fill-tertiary text-label hover:bg-fill-secondary'
+            }`}
+          >
+            {reordering ? 'Concluir' : 'Reordenar'}
+          </button>
+        )}
         {owner && list.status === 'pending' && (
           <button type="button" onClick={() => void cancel()} disabled={busy} className="min-h-[36px] px-4 py-2 rounded-full bg-fill-tertiary text-[15px] font-semibold text-label disabled:opacity-40">
             Cancelar convite
@@ -131,7 +189,26 @@ const SharedPlaylistView: React.FC<{ list: SharedPlaylist; onPlay: LibraryScreen
         )}
       </div>
       {problem && <p role="alert" className="px-4 pb-2 text-[13px] text-rose-500">{problem}</p>}
-      <TrackList tracks={list.tracks} emptyMessage="Esta playlist está vazia." onTrackSelect={(track) => onPlay(track, list.tracks)} />
+      {reordering && list.tracks.length > 1 ? (
+        <ReorderList tracks={list.tracks} onMove={(from, to) => moveTrack(list.id, from, to)} />
+      ) : list.tracks.length === 0 ? (
+        <TrackList
+          tracks={list.tracks}
+          emptyMessage="Esta playlist está vazia. Toque no botão de lista em uma música para adicioná-la."
+          onTrackSelect={(track) => onPlay(track, list.tracks)}
+        />
+      ) : (
+        adderGroups(list, me ?? '').map((group) => (
+          <div key={group.tracks[0].id}>
+            <p className="px-4 pt-2 -mb-2 text-[13px] text-label-secondary">{group.label}</p>
+            <TrackList
+              tracks={group.tracks}
+              onTrackSelect={(track) => onPlay(track, list.tracks)}
+              onRemove={(track) => removeTrack(list.id, track.id)}
+            />
+          </div>
+        ))
+      )}
     </div>
   );
 };
@@ -391,43 +468,7 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({ view, onNavigate, 
         </div>
 
         {isReordering && playlist.tracks.length > 1 ? (
-          <div className="px-4 py-2 space-y-2">
-            <p className="text-xs text-label-secondary">Toque nas setas para mover a faixa para cima ou para baixo:</p>
-            <ul className="space-y-1.5" aria-label="Reordenar faixas da playlist">
-              {playlist.tracks.map((track, idx) => (
-                <li key={track.id} className="flex items-center justify-between gap-3 p-2 rounded-card bg-elevated">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <span className="text-xs text-label-secondary font-mono w-5 text-center">{idx + 1}</span>
-                    <RemoteImage src={track.coverUrl} alt="" className="w-10 h-10 rounded object-cover" />
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium text-label truncate">{track.title}</p>
-                      <p className="text-xs text-label-secondary truncate">{track.artist}</p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-1 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => idx > 0 && moveTrack(playlist.id, idx, idx - 1)}
-                      disabled={idx === 0}
-                      aria-label={`Mover ${track.title} para cima`}
-                      className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg bg-fill-tertiary text-label disabled:opacity-30 active:scale-90"
-                    >
-                      <ChevronUp className="w-5 h-5" aria-hidden="true" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => idx < playlist.tracks.length - 1 && moveTrack(playlist.id, idx, idx + 1)}
-                      disabled={idx === playlist.tracks.length - 1}
-                      aria-label={`Mover ${track.title} para baixo`}
-                      className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg bg-fill-tertiary text-label disabled:opacity-30 active:scale-90"
-                    >
-                      <ChevronDown className="w-5 h-5" aria-hidden="true" />
-                    </button>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </div>
+          <ReorderList tracks={playlist.tracks} onMove={(from, to) => moveTrack(playlist.id, from, to)} />
         ) : (
           <TrackList
             tracks={playlist.tracks}

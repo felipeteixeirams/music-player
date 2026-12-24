@@ -8,15 +8,26 @@ import { readSupabaseConfig } from '../utils/supabaseConfig';
 import { createRestCaller, RemoteError } from '../utils/supabaseRest';
 import { createSharedRemote } from '../utils/sharedPlaylistsRemote';
 import {
+  applyOps,
+  flushOps,
   inviteProblem,
+  loadOps,
   mergeCopies,
   movedCopies,
+  nextPosition,
   OFFLINE_MESSAGE,
+  planMove,
+  queueOp,
+  sanitizeSharedTrack,
+  saveOps,
+  trackRefusal,
+  UNDO_MS,
   wasInvited,
   type PendingInvite,
-  type SharedPlaylist
+  type SharedPlaylist,
+  type TrackOp
 } from '../utils/sharedPlaylists';
-import { loadUnsent, saveUnsent, sentTracks } from '../utils/userDataSync';
+import { loadDropped, loadUnsent, saveDropped, saveUnsent, sentTracks } from '../utils/userDataSync';
 import {
   addTrackToPlaylist,
   createPlaylist,
@@ -71,12 +82,40 @@ interface PlaylistsContextType {
   invitePerson: (playlistId: string, personId: string) => Promise<string | null>;
   respondInvite: (playlistId: string, accept: boolean) => Promise<string | null>;
   cancelInvite: (playlistId: string) => Promise<string | null>;
+  /** The removal of a shared list's track that can still be undone (the latest one); null when there is none. */
+  undoable: { opId: string; playlistId: string } | null;
+  undoRemove: (opId: string) => void;
+  /** Why a change of a shared list was thrown away; null when there is nothing to tell. */
+  trackNotice: string | null;
+  dismissTrackNotice: () => void;
 }
 
 export type SharingStatus = 'off' | 'loading' | 'ready' | 'unavailable' | 'error';
 
 /** The last lists read from the account, so they are still on screen without network. */
 const SHARED_KEY = 'aurastream_shared_playlists';
+/** Track ids this device wrote to a shared list while inviting, by playlist id: they are there, and do not go again. */
+const WRITTEN_KEY = 'aurastream_moved_tracks';
+
+function loadWritten(storage: Pick<Storage, 'getItem'>): Record<string, string[]> {
+  try {
+    const parsed: unknown = JSON.parse(storage.getItem(WRITTEN_KEY) ?? '{}');
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, string[]>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveWritten(storage: Pick<Storage, 'setItem'>, id: string, ids: string[]): void {
+  try {
+    const all = loadWritten(storage as Storage);
+    if (ids.length > 0) all[id] = ids;
+    else delete all[id];
+    storage.setItem(WRITTEN_KEY, JSON.stringify(all));
+  } catch {
+    // full or private storage: the read right after the invite still takes care of the copy
+  }
+}
 
 function loadShared(storage: Pick<Storage, 'getItem'>): SharedPlaylist[] {
   try {
@@ -137,6 +176,47 @@ export const PlaylistsProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   sharedRef.current = sharedLists;
   const reading = useRef<Promise<unknown>>(Promise.resolve());
 
+  // ------------------------------------------------------------- changes of shared tracks (COLAB-4)
+  const [ops, setOps] = useState<TrackOp[]>(() => loadOps(storage));
+  const [trackNotice, setTrackNotice] = useState<string | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+
+  const keepShared = useCallback(
+    (lists: SharedPlaylist[]) => {
+      sharedRef.current = lists;
+      setSharedLists(lists);
+      try {
+        storage.setItem(SHARED_KEY, JSON.stringify(lists));
+      } catch {
+        // full or private storage: the lists then last for this session
+      }
+    },
+    [storage]
+  );
+
+  /** Sends the waiting changes. Runs on the same chain as the reads: a read never misses one that was just sent. */
+  const sendPending = useCallback(
+    async (account: NonNullable<Awaited<ReturnType<typeof sharedAccount>>>): Promise<boolean> => {
+      let refused = false;
+      await flushOps({
+        storage,
+        now: Date.now,
+        send: (op) => account.remote.sendOp(op),
+        onSent: (op) => {
+          keepShared(applyOps(sharedRef.current, [op], account.user.id));
+          setOps(loadOps(storage));
+        },
+        onRefused: (op, error) => {
+          refused = true;
+          setTrackNotice(trackRefusal(error, sharedRef.current.find((l) => l.id === op.playlistId)?.name ?? 'compartilhada'));
+          setOps(loadOps(storage));
+        }
+      });
+      return refused;
+    },
+    [storage, keepShared]
+  );
+
   const readShared = useCallback(async (): Promise<boolean> => {
     const account = userId ? await sharedAccount() : null;
     if (!account) {
@@ -146,9 +226,19 @@ export const PlaylistsProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     // Another account signed in meanwhile: what it reads is not this one's to keep
     if (account.user.id !== userId) return false;
     try {
+      await sendPending(account);
       // Before the read: only these are sure to have left before what it answers
       const before = loadUnsent(storage).map((p) => p.id);
+      const droppedBefore = Object.keys(loadDropped(storage));
       const { lists, invites: pending } = await account.remote.fetchShared();
+      const queueRemovals = (list: SharedPlaylist, ids: Iterable<string>) => {
+        const there = new Set(list.trackIds);
+        let queued = loadOps(storage);
+        for (const trackId of ids) {
+          if (there.has(trackId)) queued = queueOp(queued, { opId: newId(), playlistId: list.id, kind: 'remove', trackId, holdUntil: 0 });
+        }
+        saveOps(storage, queued);
+      };
       // A moved playlist this device (or another of the account) still had: keep what it never sent, drop the copy. What
       // it had sent and the shared list lacks was taken out there on purpose, and does not go back (INV-COLAB-08)
       const call = createRestCaller(account.config, account.getUser);
@@ -162,6 +252,8 @@ export const PlaylistsProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         const list = lists.find((l) => l.id === id)!;
         // Taken once, before the account is read: a track sent from here on is not in it, and still counts as unsent
         const { sent, removed } = sentState(storage, playlistsRef.current, id);
+        // What this device wrote there before the invite stays there or was taken out on purpose
+        const skip = new Set([...removed, ...(loadWritten(storage)[id] ?? [])]);
         let added: Track[];
         try {
           added = await account.remote.adopt(
@@ -171,14 +263,18 @@ export const PlaylistsProvider: React.FC<{ children: React.ReactNode }> = ({ chi
               ...loadUnsent(storage).filter((p) => p.id === id).flatMap((p) => p.tracks),
               ...playlistsRef.current.filter((p) => p.id === id).flatMap((p) => p.tracks.filter((t) => !sent.has(t.id)))
             ],
-            removed
+            skip
           );
+          // At once: a device that still sends tracks to the personal one is then refused, and keeps them
+          await account.remote.dropPersonal(id);
         } catch {
           continue; // the copy stays until what it has is in the shared list
         }
         list.tracks = [...list.tracks, ...added];
         list.trackIds = [...list.trackIds, ...added.map((t) => t.id)];
+        queueRemovals(list, removed);
         saveUnsent(storage, loadUnsent(storage).filter((p) => p.id !== id));
+        saveWritten(storage, id, []);
         setPlaylists((current) => {
           const there = new Set(list.trackIds);
           const unsent = current.some((p) => p.id === id && p.tracks.some((t) => !there.has(t.id) && !sent.has(t.id)));
@@ -188,21 +284,26 @@ export const PlaylistsProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       // The others that left were deleted, not moved
       const moved = new Set(lists.filter((l) => l.ownerId === userId && wasInvited(l)).map((l) => l.id));
       saveUnsent(storage, loadUnsent(storage).filter((p) => moved.has(p.id) || !before.includes(p.id)));
+      // Removals the account sync kept aside: they belong to the shared list, or to a playlist that was simply deleted
+      const dropped = loadDropped(storage);
+      for (const id of droppedBefore) {
+        const list = lists.find((l) => l.id === id);
+        if (list && moved.has(id)) queueRemovals(list, dropped[id] ?? []);
+        delete dropped[id];
+      }
+      saveDropped(storage, dropped);
       if ((await account.getUser())?.id !== userId) return false;
-      setSharedLists(lists);
+      keepShared(lists);
       setInvites(pending);
       setSharing('ready');
-      try {
-        storage.setItem(SHARED_KEY, JSON.stringify(lists));
-      } catch {
-        // full or private storage: the lists then last for this session
-      }
+      setOps(loadOps(storage));
+      await sendPending(account);
       return true;
     } catch (error) {
       setSharing(error instanceof RemoteError && error.status === 404 ? 'unavailable' : 'error');
       return false;
     }
-  }, [userId, storage]);
+  }, [userId, storage, sendPending, keepShared]);
 
   // One read at a time: two would adopt the same copy twice
   const refreshShared = useCallback((): Promise<boolean> => {
@@ -210,6 +311,40 @@ export const PlaylistsProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     reading.current = next;
     return next;
   }, [readShared]);
+
+  /** Sends the queue after the reads already under way; a refusal reads the lists again. */
+  const flush = useCallback((): Promise<void> => {
+    const run = async () => {
+      const account = userId ? await sharedAccount() : null;
+      if (account && account.user.id === userId && (await sendPending(account))) void refreshShared();
+    };
+    const next = reading.current.then(run, run);
+    reading.current = next.catch(() => undefined);
+    return next;
+  }, [userId, sendPending, refreshShared]);
+
+  // A held removal leaves when its time to be undone is over
+  useEffect(() => {
+    const waiting = ops.flatMap((o) => (o.kind === 'remove' && o.holdUntil > Date.now() ? [o.holdUntil] : []));
+    if (waiting.length === 0) return;
+    const timer = setTimeout(() => {
+      setNow(Date.now());
+      void flush();
+    }, Math.min(...waiting) - Date.now() + 20);
+    return () => clearTimeout(timer);
+  }, [ops, now, flush]);
+
+  // Leaving the app ends the time to undo: the other person sees the change without waiting for this one to return
+  useEffect(() => {
+    const onHidden = () => {
+      if (document.visibilityState !== 'hidden' || !loadOps(storage).some((o) => o.kind === 'remove' && o.holdUntil > 0)) return;
+      saveOps(storage, loadOps(storage).map((o) => (o.kind === 'remove' ? { ...o, holdUntil: 0 } : o)));
+      setOps(loadOps(storage));
+      void flush();
+    };
+    document.addEventListener('visibilitychange', onHidden);
+    return () => document.removeEventListener('visibilitychange', onHidden);
+  }, [storage, flush]);
 
   useEffect(() => {
     void refreshShared();
@@ -262,8 +397,13 @@ export const PlaylistsProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     (playlistId: string, personId: string) =>
       act(async ({ remote }) => {
         const personal = playlistsRef.current.find((p) => p.id === playlistId);
-        if (personal) await remote.moveAndInvite(personal, personId, sentState(storage, [personal], playlistId).removed);
-        else await remote.invite(playlistId, personId);
+        if (!personal) return remote.invite(playlistId, personId);
+        const written = await remote.moveAndInvite(personal, personId, sentState(storage, [personal], playlistId).removed, (ids) =>
+          saveWritten(storage, playlistId, ids)
+        );
+        // The account's copy of what is now in the shared list goes at once (INV-COLAB-08); the read that follows
+        // removes the playlist itself
+        await remote.dropCopied(playlistId, written).catch(() => undefined);
       }),
     [act, storage]
   );
@@ -285,8 +425,56 @@ export const PlaylistsProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const shared = useMemo(() => {
     const personal = new Set(playlists.map((p) => p.id));
     // A list of one's own that never got to the invite is what a move cut off by the network left behind
-    return sharedLists.filter((l) => !personal.has(l.id) && !(l.ownerId === userId && !wasInvited(l)));
-  }, [sharedLists, playlists, userId]);
+    const visible = sharedLists.filter((l) => !personal.has(l.id) && !(l.ownerId === userId && !wasInvited(l)));
+    return applyOps(visible, ops, userId ?? '');
+  }, [sharedLists, playlists, userId, ops]);
+  const viewRef = useRef(shared);
+  viewRef.current = shared;
+
+  /** The shared list with this id, as on screen; undefined when the id is of a personal playlist. */
+  const sharedById = useCallback((id: string) => (playlistsRef.current.some((p) => p.id === id) ? undefined : viewRef.current.find((l) => l.id === id)), []);
+
+  const change = useCallback(
+    (changes: TrackOp[]) => {
+      if (changes.length === 0) return;
+      const next = changes.reduce(queueOp, loadOps(storage));
+      saveOps(storage, next);
+      viewRef.current = applyOps(viewRef.current, changes, userId ?? '');
+      setOps(next);
+      setNow(Date.now());
+      void flush();
+    },
+    [storage, userId, flush]
+  );
+
+  const addShared = useCallback(
+    (list: SharedPlaylist, track: Track) => {
+      // Only what the other person's app will show goes in (INV-COLAB-09)
+      if (list.tracks.some((t) => t.id === track.id) || !sanitizeSharedTrack(track)) return;
+      change([{ opId: newId(), playlistId: list.id, kind: 'add', track, position: nextPosition(list), addedAt: new Date().toISOString() }]);
+    },
+    [change]
+  );
+  const removeShared = useCallback(
+    (list: SharedPlaylist, trackId: string) =>
+      change([{ opId: newId(), playlistId: list.id, kind: 'remove', trackId, holdUntil: Date.now() + UNDO_MS }]),
+    [change]
+  );
+
+  const undoable = useMemo(() => {
+    const held = ops.filter((o) => o.kind === 'remove' && !o.tried && o.holdUntil > Math.max(now, Date.now()));
+    const last = held.at(-1);
+    return last ? { opId: last.opId, playlistId: last.playlistId } : null;
+  }, [ops, now]);
+  const undoRemove = useCallback(
+    (opId: string) => {
+      const next = loadOps(storage).filter((o) => o.opId !== opId || o.tried);
+      saveOps(storage, next);
+      setOps(next);
+    },
+    [storage]
+  );
+  const dismissTrackNotice = useCallback(() => setTrackNotice(null), []);
 
   const createNew = useCallback(
     (name: string, firstTrack?: Track): string | null => {
@@ -318,16 +506,44 @@ export const PlaylistsProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const rename = useCallback((id: string, name: string) => setPlaylists((c) => renamePlaylist(c, id, name)), []);
   const remove = useCallback((id: string) => setPlaylists((c) => deletePlaylist(c, id)), []);
-  const addTrack = useCallback((id: string, track: Track) => setPlaylists((c) => addTrackToPlaylist(c, id, track)), []);
-  const removeTrack = useCallback((id: string, trackId: string) => setPlaylists((c) => removeTrackFromPlaylist(c, id, trackId)), []);
-  const moveTrack = useCallback((id: string, fromIndex: number, toIndex: number) => setPlaylists((c) => movePlaylistTrack(c, id, fromIndex, toIndex)), []);
+  const addTrack = useCallback(
+    (id: string, track: Track) => {
+      const list = sharedById(id);
+      if (list) addShared(list, track);
+      else setPlaylists((c) => addTrackToPlaylist(c, id, track));
+    },
+    [sharedById, addShared]
+  );
+  const removeTrack = useCallback(
+    (id: string, trackId: string) => {
+      const list = sharedById(id);
+      if (list) removeShared(list, trackId);
+      else setPlaylists((c) => removeTrackFromPlaylist(c, id, trackId));
+    },
+    [sharedById, removeShared]
+  );
+  const moveTrack = useCallback(
+    (id: string, fromIndex: number, toIndex: number) => {
+      const list = sharedById(id);
+      if (list) change(planMove(list, fromIndex, toIndex).map((m) => ({ opId: newId(), playlistId: id, kind: 'move', ...m })));
+      else setPlaylists((c) => movePlaylistTrack(c, id, fromIndex, toIndex));
+    },
+    [sharedById, change]
+  );
   const sortTracks = useCallback((id: string, sortBy: 'title' | 'artist') => setPlaylists((c) => sortPlaylistTracks(c, id, sortBy)), []);
   const toggleTrack = useCallback(
-    (id: string, track: Track) =>
+    (id: string, track: Track) => {
+      const list = sharedById(id);
+      if (list) {
+        if (list.tracks.some((t) => t.id === track.id)) removeShared(list, track.id);
+        else addShared(list, track);
+        return;
+      }
       setPlaylists((c) =>
         playlistHasTrack(c.find((p) => p.id === id), track.id) ? removeTrackFromPlaylist(c, id, track.id) : addTrackToPlaylist(c, id, track)
-      ),
-    []
+      );
+    },
+    [sharedById, addShared, removeShared]
   );
   const openAddToPlaylist = useCallback((track: Track) => setSheetTrack(track), []);
   const closeAddToPlaylist = useCallback(() => setSheetTrack(null), []);
@@ -360,7 +576,11 @@ export const PlaylistsProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       refreshShared,
       invitePerson,
       respondInvite,
-      cancelInvite
+      cancelInvite,
+      undoable,
+      undoRemove,
+      trackNotice,
+      dismissTrackNotice
     }),
     [
       playlists,
@@ -389,7 +609,11 @@ export const PlaylistsProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       refreshShared,
       invitePerson,
       respondInvite,
-      cancelInvite
+      cancelInvite,
+      undoable,
+      undoRemove,
+      trackNotice,
+      dismissTrackNotice
     ]
   );
 

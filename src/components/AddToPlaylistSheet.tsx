@@ -2,13 +2,13 @@ import React, { useState } from 'react';
 import { Check, Heart, ListMusic, Plus } from 'lucide-react';
 import { useAudio } from '../context/AudioContext';
 import { usePlaylists } from '../context/PlaylistsContext';
-import { playlistHasTrack } from '../utils/playlists';
+import { partnerLabel } from '../utils/sharedPlaylists';
 import { NameDialog } from './Dialogs';
 import { RemoteImage } from './RemoteImage';
 
 /** Bottom sheet to put the track (opened with `openAddToPlaylist`) in a playlist, or take it out, or start a new one. */
 export const AddToPlaylistSheet: React.FC = () => {
-  const { sheetTrack, closeAddToPlaylist, playlists, toggleTrack, createNew } = usePlaylists();
+  const { sheetTrack, closeAddToPlaylist, playlists, shared, toggleTrack, createNew } = usePlaylists();
   const { toggleLike, isLiked } = useAudio();
   const [creating, setCreating] = useState(false);
 
@@ -61,8 +61,8 @@ export const AddToPlaylistSheet: React.FC = () => {
             )}
           </button>
 
-          {playlists.map((playlist) => {
-            const has = playlistHasTrack(playlist, sheetTrack.id);
+          {[...playlists, ...shared].map((playlist) => {
+            const has = playlist.tracks.some((t) => t.id === sheetTrack.id);
             return (
               <button
                 key={playlist.id}
@@ -81,6 +81,7 @@ export const AddToPlaylistSheet: React.FC = () => {
                   <span className="block text-[17px] text-label truncate">{playlist.name}</span>
                   <span className="block text-[13px] text-label-secondary">
                     {playlist.tracks.length} {playlist.tracks.length === 1 ? 'faixa' : 'faixas'}
+                    {'status' in playlist && partnerLabel(playlist) ? ` · ${partnerLabel(playlist)}` : ''}
                   </span>
                 </span>
                 {has && <Check className="w-5 h-5 text-accent shrink-0" aria-label="Já está nesta playlist" />}
@@ -88,7 +89,7 @@ export const AddToPlaylistSheet: React.FC = () => {
             );
           })}
 
-          {playlists.length === 0 && (
+          {playlists.length + shared.length === 0 && (
             <p className="text-[13px] text-label-secondary py-3">Você ainda não tem playlists. Crie a primeira acima.</p>
           )}
         </div>

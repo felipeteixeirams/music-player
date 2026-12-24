@@ -570,8 +570,9 @@ test('COLAB-4 AC3: a mudança recusada pelo banco é descartada com aviso', asyn
   expect(await sharedIds(request, owner)).toHaveLength(2);
 });
 
-test('COLAB-4 AC6: com o convite pendente, ou de volta a só da dona, ela adiciona, move e remove', async ({ page, request }) => {
-  for (const status of ['pending', 'solo'] as const) {
+for (const status of ['pending', 'solo'] as const) {
+  const state_ = status === 'pending' ? 'com o convite pendente' : 'de volta a só da dona';
+  test(`COLAB-4 AC6: ${state_}, a dona adiciona, move e remove`, async ({ page, request }) => {
     const { owner } = await couple(request, status);
     // "solo" is only shown when the list got as far as an invite: a change to the row marks it
     if (status === 'solo') {
@@ -580,7 +581,6 @@ test('COLAB-4 AC6: com o convite pendente, ou de volta a só da dona, ela adicio
         data: { name: 'Treino' }
       });
     }
-    await page.context().clearCookies();
     await open(page, owner);
     await addRock(page, /Treino/);
     await openPlaylist(page);
@@ -589,8 +589,8 @@ test('COLAB-4 AC6: com o convite pendente, ou de volta a só da dona, ela adicio
     await page.getByRole('button', { name: 'Concluir' }).click();
     await page.getByRole('button', { name: 'Remover Primeira Faixa da playlist', exact: true }).click();
     await expect.poll(() => sharedIds(request, owner), { timeout: 15_000 }).toEqual(['deezer-11', 'deezer-2']);
-  }
-});
+  });
+}
 
 test('COLAB-4 AC5: a playlist pessoal segue como antes, sem "adicionada por" e sem nada nas tabelas compartilhadas', async ({ page, request }) => {
   const { user } = await ownerWithPlaylist(request);
@@ -631,27 +631,48 @@ test('COLAB-4 AC7 INV-COLAB-08: remoção sem rede numa playlist já movida sai 
   await other.context.close();
 });
 
-test('COLAB-4 AC7 INV-COLAB-08: app fechado no meio do convite não traz de volta a faixa removida', async ({ page, browser, request }) => {
-  const { user } = await ownerWithPlaylist(request);
+/** Invites, and "closes" the app (no more calls reach the account) once the request that matches has been answered. */
+async function inviteAndClose(page: Page, request: APIRequestContext, user: User, last: { method: string; path: string }) {
+  let closed = false;
+  await page.route('**/rest/v1/**', async (route) => {
+    if (closed) return route.abort();
+    const matches = route.request().url().includes(last.path) && route.request().method() === last.method;
+    if (!matches) return route.continue();
+    const response = await route.fetch();
+    closed = true;
+    await route.fulfill({ response });
+  });
   const stamp = user.id.slice(0, 6);
-  await person(request, `Ana ${stamp}`);
+  await invite(page, `Ana ${stamp}`);
+  await expect.poll(() => closed).toBe(true);
+  await page.waitForTimeout(1000);
+  return (await state(request, user)).shared[0].id;
+}
+
+test('COLAB-4 AC7 INV-COLAB-08: app fechado logo depois do convite não traz de volta, ao reabrir, a faixa removida', async ({ page, request }) => {
+  const { user } = await ownerWithPlaylist(request);
+  await person(request, `Ana ${user.id.slice(0, 6)}`);
   await open(page, user);
   await openPlaylist(page);
-  // The app is "closed" right after the invite: the read that would drop the personal copy never happens
-  let invited = false;
-  await page.route('**/rest/v1/**', async (route) => {
-    if (invited) return route.abort();
-    const inviting = route.request().url().includes('rpc/invite_to_playlist') && route.request().method() === 'POST';
-    await route.continue();
-    if (inviting) {
-      await route.request().response();
-      invited = true;
-    }
-  });
-  await invite(page, `Ana ${stamp}`);
-  await expect.poll(async () => (await state(request, user)).shared[0]?.status).toBe('pending');
-  await page.waitForTimeout(1000);
-  const { id } = (await state(request, user)).shared[0];
+  const id = await inviteAndClose(page, request, user, { method: 'POST', path: 'rpc/invite_to_playlist' });
+  // The account still has the whole personal copy
+  expect((await state(request, user)).playlist_tracks).toHaveLength(2);
+  await removeShared(request, user, id, 'deezer-1');
+
+  await page.unroute('**/rest/v1/**');
+  await page.reload();
+  await expect.poll(async () => (await state(request, user)).playlists.length).toBe(0);
+  await page.waitForTimeout(1500);
+  expect((await state(request, user)).shared[0].tracks).toEqual(['deezer-2']);
+});
+
+test('COLAB-4 AC7 INV-COLAB-08: app fechado depois de esvaziar a pessoal, outro aparelho não traz de volta a faixa removida', async ({ page, browser, request }) => {
+  const { user } = await ownerWithPlaylist(request);
+  await person(request, `Ana ${user.id.slice(0, 6)}`);
+  await open(page, user);
+  await openPlaylist(page);
+  const id = await inviteAndClose(page, request, user, { method: 'DELETE', path: '/playlist_tracks' });
+  expect((await state(request, user)).playlist_tracks).toEqual([]);
   await removeShared(request, user, id, 'deezer-1');
 
   const again = await device(browser, user);

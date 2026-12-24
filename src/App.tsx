@@ -902,6 +902,35 @@ const MusicAppContent: React.FC = () => {
   );
 };
 
+/** "Desfazer" after taking a track out of a shared list, and why a change of one was thrown away (COLAB-4). */
+const SharedTrackNotices: React.FC = () => {
+  const { undoable, undoRemove, trackNotice, dismissTrackNotice } = usePlaylists();
+  if (!undoable && !trackNotice) return null;
+  const box = 'pointer-events-auto flex items-center gap-3 rounded-card bg-elevated px-4 py-2 shadow-lg ring-[0.5px] ring-separator';
+  const button = 'min-h-[44px] shrink-0 px-2 text-[15px] font-semibold text-accent';
+  // Above the "Adicionar à playlist" sheet, which also takes tracks out
+  return (
+    <div className="pointer-events-none fixed inset-x-0 top-[calc(var(--safe-top)+0.5rem)] z-[65] mx-auto flex max-w-md flex-col gap-2 px-4">
+      {trackNotice && (
+        <div role="alert" className={box}>
+          <p className="min-w-0 flex-1 break-words text-[14px] text-label">{trackNotice}</p>
+          <button type="button" onClick={dismissTrackNotice} className={button}>
+            OK
+          </button>
+        </div>
+      )}
+      {undoable && (
+        <div role="status" className={box}>
+          <p className="min-w-0 flex-1 text-[14px] text-label">Faixa removida da playlist.</p>
+          <button type="button" onClick={() => undoRemove(undoable.opId)} className={button}>
+            Desfazer
+          </button>
+        </div>
+      )}
+    </div>
+  );
+};
+
 export const App: React.FC = () => {
   return (
     <AuthProvider>
@@ -909,6 +938,7 @@ export const App: React.FC = () => {
         <PlaylistsProvider>
           <NotificationsProvider>
             <MusicAppContent />
+            <SharedTrackNotices />
           </NotificationsProvider>
         </PlaylistsProvider>
       </AudioProvider>

@@ -255,13 +255,20 @@ function handleShared(method: string, table: string, params: URLSearchParams, us
   if (method === 'GET') {
     const rows = [...sharedTracks.values()]
       .filter((t) => member(shared.get(String(t.playlist_id)), userId) && matches(t, params))
-      .sort((a, b) => Number(a.position) - Number(b.position));
+      .sort((a, b) => Number(a.position) - Number(b.position) || String(a.added_at).localeCompare(String(b.added_at)));
     const offset = Number(params.get('offset') ?? 0);
     return { status: 200, body: rows.slice(offset, offset + Number(params.get('limit') ?? rows.length)) };
   }
-  if (method === 'DELETE') {
-    for (const [key, t] of sharedTracks) if (member(shared.get(String(t.playlist_id)), userId) && matches(t, params)) sharedTracks.delete(key);
-    return { status: 204 };
+  // Like the row-level security: a change of rows that are not the caller's changes nothing, and is no error
+  if (method === 'DELETE' || method === 'PATCH') {
+    const changed: Row[] = [];
+    for (const [key, t] of sharedTracks) {
+      if (!member(shared.get(String(t.playlist_id)), userId) || !matches(t, params)) continue;
+      if (method === 'DELETE') sharedTracks.delete(key);
+      else Object.assign(t, body as Row);
+      changed.push(t);
+    }
+    return { status: 200, body: changed };
   }
   for (const row of body as Row[]) {
     if (!member(shared.get(String(row.playlist_id)), userId)) return { status: 403, body: { code: '42501' } };
