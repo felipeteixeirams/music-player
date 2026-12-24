@@ -230,6 +230,8 @@ export function writtenIds(storage: Pick<KeyValueStorage, 'getItem'>, list: Pick
 
 /** One change of a shared list's tracks, kept on the device until the account takes it (INV-COLAB-03). */
 export type TrackOp = { opId: string; playlistId: string; /** A send was attempted: the account may have it. */ tried?: boolean } & (
+  /** The owner's new name for the list (COLAB-5). */
+  | { kind: 'rename'; name: string }
   | { kind: 'add'; track: Track; position: number; addedAt: string }
   | { kind: 'move'; trackId: string; position: number }
   /** Not sent before `holdUntil` (ms since the epoch): that long the person can undo it. */
@@ -245,7 +247,7 @@ export function loadOps(storage: Pick<KeyValueStorage, 'getItem'>): TrackOp[] {
   try {
     const parsed: unknown = JSON.parse(storage.getItem(OPS_KEY) ?? '[]');
     if (!Array.isArray(parsed)) return [];
-    return (parsed as TrackOp[]).filter((o) => o && typeof o.opId === 'string' && typeof o.playlistId === 'string' && ['add', 'move', 'remove'].includes(o.kind));
+    return (parsed as TrackOp[]).filter((o) => o && typeof o.opId === 'string' && typeof o.playlistId === 'string' && ['add', 'move', 'remove', 'rename'].includes(o.kind));
   } catch {
     return [];
   }
@@ -259,11 +261,12 @@ export function saveOps(storage: Pick<KeyValueStorage, 'setItem'>, ops: TrackOp[
   }
 }
 
-const trackOf = (op: TrackOp): string => (op.kind === 'add' ? op.track.id : op.trackId);
+const trackOf = (op: TrackOp): string => (op.kind === 'add' ? op.track.id : op.kind === 'rename' ? '' : op.trackId);
 
 /**
  * The queue with one more change. Putting back a track whose removal never left just drops the removal, so it comes
- * back where it was and with who added it; a move or removal replaces a move still waiting for the same track.
+ * back where it was and with who added it; a move or removal replaces a move still waiting for the same track, and a
+ * new name the one still waiting.
  */
 export function queueOp(ops: TrackOp[], op: TrackOp): TrackOp[] {
   const same = (o: TrackOp) => o.playlistId === op.playlistId && trackOf(o) === trackOf(op) && !o.tried;
@@ -271,7 +274,8 @@ export function queueOp(ops: TrackOp[], op: TrackOp): TrackOp[] {
     const rest = ops.filter((o) => !(o.kind === 'remove' && same(o)));
     return rest.length < ops.length ? rest : [...ops, op];
   }
-  return [...ops.filter((o) => !(o.kind === 'move' && same(o))), op];
+  const replaced = op.kind === 'rename' ? 'rename' : 'move';
+  return [...ops.filter((o) => !(o.kind === replaced && same(o))), op];
 }
 
 const positionAt = (list: SharedPlaylist, id: string, index: number): number => list.meta?.[id]?.position ?? index;
@@ -290,8 +294,11 @@ export function applyOps(lists: SharedPlaylist[], ops: TrackOp[], me: string): S
       meta[t.id] = list.meta?.[t.id] ?? { position: i, addedBy: null, addedAt: '' };
     });
     const ids = new Set(list.trackIds);
+    let name = list.name;
     for (const op of mine) {
-      if (op.kind === 'add') {
+      if (op.kind === 'rename') {
+        name = op.name;
+      } else if (op.kind === 'add') {
         if (ids.has(op.track.id)) continue;
         ids.add(op.track.id);
         tracks.set(op.track.id, op.track);
@@ -308,7 +315,7 @@ export function applyOps(lists: SharedPlaylist[], ops: TrackOp[], me: string): S
     const sorted = [...tracks.values()].sort(
       (a, b) => meta[a.id].position - meta[b.id].position || by(meta[a.id].addedAt, meta[b.id].addedAt) || by(a.id, b.id)
     );
-    return { ...list, tracks: sorted, trackIds: [...ids], meta };
+    return { ...list, name, tracks: sorted, trackIds: [...ids], meta };
   });
 }
 
@@ -389,4 +396,41 @@ export function trackRefusal(error: RemoteError, name: string): string {
   return errorCode(error) === 'P0001'
     ? inviteProblem(error)
     : `Uma mudança na playlist "${name}" não foi aceita e foi descartada.`;
+}
+
+// ------------------------------------------------------- remove, leave, delete (COLAB-5)
+
+export type LinkAction = 'delete' | 'remove' | 'leave';
+
+export const UNSENT_MESSAGE = 'Há mudanças suas que ainda não foram enviadas. Tente de novo quando a rede voltar.';
+
+/** What to ask before each action, saying what it does to both people (INV-COLAB-10). `other`: the other person. */
+export function linkConfirmation(
+  action: LinkAction,
+  list: Pick<SharedPlaylist, 'name' | 'status'>,
+  other: string
+): { title: string; message: string; confirmLabel: string } {
+  if (action === 'remove') {
+    return { title: `Remover ${other}?`, message: `${other} perde o acesso. As faixas ficam com você.`, confirmLabel: 'Remover' };
+  }
+  if (action === 'leave') {
+    return {
+      title: 'Sair da playlist?',
+      message: `Você perde o acesso a "${list.name}". As faixas que você adicionou ficam com ${other}.`,
+      confirmLabel: 'Sair'
+    };
+  }
+  const effect =
+    list.status === 'active'
+      ? `Isto apaga "${list.name}" para você e para ${other}.`
+      : list.status === 'pending'
+        ? `Isto apaga "${list.name}" para você, e o convite a ${other} deixa de valer.`
+        : `Isto apaga "${list.name}" da sua conta. As músicas continuam no app.`;
+  return { title: 'Excluir playlist?', message: `${effect} Não dá para desfazer.`, confirmLabel: 'Excluir' };
+}
+
+/** A list the person no longer has (deleted or left): what waited on the device for it goes. */
+export function forgetList(storage: Pick<KeyValueStorage, 'getItem' | 'setItem'>, id: string): void {
+  saveOps(storage, loadOps(storage).filter((o) => o.playlistId !== id));
+  saveWritten(storage, id, []);
 }

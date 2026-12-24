@@ -107,11 +107,23 @@ export function createSharedRemote(
     return rows.map((r) => r.track).filter((t): t is Track => sanitizeSharedTrack(t) !== null);
   };
 
+  /** Only the owner's row changes (RLS): none changed means the list is gone, or no longer theirs. */
+  const renameList = async (playlistId: string, name: string) => {
+    const response = await call(`/shared_playlists?id=eq.${encodeURIComponent(playlistId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ name }),
+      prefer: 'return=representation'
+    });
+    const rows = (await response.json().catch(() => null)) as unknown;
+    if (Array.isArray(rows) && rows.length === 0) throw new RemoteError('Sem acesso à playlist', 403);
+  };
+
   return {
     addTracks,
 
-    /** One waiting change of a shared list (COLAB-4). Sending it again does no harm: nothing is duplicated. */
+    /** One waiting change of a shared list (COLAB-4, 5). Sending it again does no harm: nothing is duplicated. */
     async sendOp(op: TrackOp): Promise<void> {
+      if (op.kind === 'rename') return renameList(op.playlistId, op.name);
       if (op.kind === 'add') return addTracks(op.playlistId, [op.track], op.position);
       if (op.kind === 'remove') return changeTrack(op.playlistId, op.trackId, { method: 'DELETE' });
       return changeTrack(op.playlistId, op.trackId, { method: 'PATCH', body: JSON.stringify({ position: op.position }) });
@@ -298,6 +310,19 @@ export function createSharedRemote(
 
     async cancel(playlistId: string): Promise<'cancelled' | 'expired'> {
       return (await rpc('cancel_invite', { p_playlist: playlistId })) as 'cancelled' | 'expired';
+    },
+
+    // The three below are the database's own functions (0008): they touch no personal playlist (INV-COLAB-10)
+    async removeGuest(playlistId: string): Promise<void> {
+      await rpc('remove_guest', { p_playlist: playlistId });
+    },
+
+    async leave(playlistId: string): Promise<void> {
+      await rpc('leave_playlist', { p_playlist: playlistId });
+    },
+
+    async deleteShared(playlistId: string): Promise<void> {
+      await rpc('delete_shared_playlist', { p_playlist: playlistId });
     }
   };
 }

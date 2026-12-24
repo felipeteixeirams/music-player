@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Bell, BarChart3, ChevronDown, ChevronRight, ChevronUp, Clock, Disc3, Download, ListMusic, Mic2, Music2, Pencil, Play, Plus, Podcast, Shuffle, Sparkles, Trash2, Users } from 'lucide-react';
+import { Bell, BarChart3, ChevronDown, ChevronRight, ChevronUp, Clock, Disc3, Download, ListMusic, Mic2, MoreHorizontal, Music2, Pencil, Play, Plus, Podcast, Shuffle, Sparkles, Trash2, Users } from 'lucide-react';
 import type { Track } from '../types/music';
 import { groupByAlbum, groupByArtist, tracksOf, type LibraryGroup, type LibraryView } from '../utils/library';
 import { TrackList } from './TrackList';
@@ -13,7 +13,7 @@ import type { PodcastShowSummary } from '../types/music';
 import { StatsView } from './StatsView';
 import { NotificationsScreen } from './NotificationsScreen';
 import { InviteSheet } from './InviteSheet';
-import { adderGroups, partnerLabel, type SharedPlaylist } from '../utils/sharedPlaylists';
+import { adderGroups, linkConfirmation, partnerLabel, type LinkAction, type SharedPlaylist } from '../utils/sharedPlaylists';
 import { useNotifications } from '../context/NotificationsContext';
 import { PlaylistSuggestions } from './PlaylistSuggestions';
 
@@ -110,12 +110,48 @@ const ReorderList: React.FC<{ tracks: Track[]; onMove: (from: number, to: number
   </div>
 );
 
+/** The "⋯" of a shared list: what ends the link between the two, in a bottom sheet. */
+const OptionsSheet: React.FC<{ options: { label: string; onClick: () => void }[]; onClose: () => void }> = ({ options, onClose }) => (
+  <div className="fixed inset-0 z-[60] bg-black/40 animate-in fade-in" onClick={onClose}>
+    <div
+      role="dialog"
+      aria-label="Opções da playlist"
+      className="absolute inset-x-0 bottom-0 mx-auto max-w-xl rounded-t-sheet px-4 pt-3 pb-[calc(var(--safe-bottom)+1rem)] animate-in slide-in-from-bottom duration-200"
+      onClick={(e) => e.stopPropagation()}
+    >
+      <div className="absolute inset-0 -z-10 rounded-t-sheet material-thick" aria-hidden="true" />
+      {options.map((option) => (
+        <button
+          key={option.label}
+          type="button"
+          onClick={option.onClick}
+          className="block min-h-[52px] w-full break-words text-left text-[17px] text-rose-500 active:bg-fill-tertiary"
+        >
+          {option.label}
+        </button>
+      ))}
+      <button type="button" onClick={onClose} className="mt-2 min-h-[44px] w-full rounded-card bg-fill-tertiary text-[15px] font-medium text-label">
+        Cancelar
+      </button>
+    </div>
+  </div>
+);
+
 /**
  * A playlist that lives in the shared tables: the owner's alone, waiting for an answer, or of the two (COLAB-3). Who
- * can see it can add, remove and move its tracks, and each stretch says who added it (COLAB-4).
+ * can see it can add, remove and move its tracks, and each stretch says who added it (COLAB-4). The owner renames,
+ * removes the guest and deletes; the guest leaves (COLAB-5).
  */
-const SharedPlaylistView: React.FC<{ list: SharedPlaylist; onPlay: LibraryScreenProps['onPlay']; onInvite: () => void }> = ({ list, onPlay, onInvite }) => {
-  const { me, invites, cancelInvite, removeTrack, moveTrack, refreshShared } = usePlaylists();
+const SharedPlaylistView: React.FC<{ list: SharedPlaylist; onPlay: LibraryScreenProps['onPlay']; onInvite: () => void; onGone: () => void }> = ({
+  list,
+  onPlay,
+  onInvite,
+  onGone
+}) => {
+  const { me, invites, cancelInvite, removeTrack, moveTrack, refreshShared, rename, removeGuest, deleteShared, leaveShared } = usePlaylists();
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const [renaming, setRenaming] = useState(false);
+  const [confirming, setConfirming] = useState<LinkAction | null>(null);
   const { isShuffle, toggleShuffle } = useAudio();
   const [reordering, setReordering] = useState(false);
   // Opening the playlist reads what the other person changed (COLAB-4)
@@ -132,6 +168,23 @@ const SharedPlaylistView: React.FC<{ list: SharedPlaylist; onPlay: LibraryScreen
     setProblem((await cancelInvite(list.id)) ?? '');
     setBusy(false);
   };
+
+  // The other person: the guest for the owner, the owner for the guest
+  const otherName = owner ? guestName : list.otherName ?? 'Alguém';
+  const run = async (action: LinkAction) => {
+    setConfirming(null);
+    setBusy(true);
+    setProblem('');
+    const refused = await { delete: deleteShared, remove: removeGuest, leave: leaveShared }[action](list.id);
+    setBusy(false);
+    if (refused) setProblem(refused);
+    else if (action !== 'remove') onGone();
+  };
+  const ask = (action: LinkAction) => {
+    setOptionsOpen(false);
+    setConfirming(action);
+  };
+  const round = 'w-10 h-10 rounded-full bg-fill-tertiary text-label flex items-center justify-center disabled:opacity-40 active:scale-90 transition-transform';
 
   return (
     <div>
@@ -182,12 +235,57 @@ const SharedPlaylistView: React.FC<{ list: SharedPlaylist; onPlay: LibraryScreen
             Cancelar convite
           </button>
         )}
-        {owner && list.status === 'solo' && (
-          <button type="button" onClick={onInvite} aria-label="Colaborar" className="ml-auto w-10 h-10 rounded-full bg-fill-tertiary text-label flex items-center justify-center active:scale-90 transition-transform">
-            <Users className="w-4 h-4" />
-          </button>
-        )}
+        <div className="ml-auto flex items-center gap-2">
+          {owner && (
+            <button type="button" onClick={() => setRenaming(true)} aria-label="Renomear playlist" className={round}>
+              <Pencil className="w-4 h-4" aria-hidden="true" />
+            </button>
+          )}
+          {owner && list.status === 'solo' && (
+            <button type="button" onClick={onInvite} aria-label="Colaborar" className={round}>
+              <Users className="w-4 h-4" aria-hidden="true" />
+            </button>
+          )}
+          {owner && list.status !== 'active' && (
+            <button type="button" onClick={() => ask('delete')} disabled={busy} aria-label="Excluir playlist" className={round}>
+              <Trash2 className="w-4 h-4" aria-hidden="true" />
+            </button>
+          )}
+          {list.status === 'active' && (
+            <button type="button" onClick={() => setOptionsOpen(true)} disabled={busy} aria-label="Opções da playlist" className={round}>
+              <MoreHorizontal className="w-4 h-4" aria-hidden="true" />
+            </button>
+          )}
+        </div>
       </div>
+      {optionsOpen && (
+        <OptionsSheet
+          onClose={() => setOptionsOpen(false)}
+          options={
+            owner
+              ? [
+                  { label: `Remover ${otherName}`, onClick: () => ask('remove') },
+                  { label: 'Excluir playlist', onClick: () => ask('delete') }
+                ]
+              : [{ label: 'Sair da playlist', onClick: () => ask('leave') }]
+          }
+        />
+      )}
+      {confirming && (
+        <ConfirmDialog {...linkConfirmation(confirming, list, otherName)} onClose={() => setConfirming(null)} onConfirm={() => void run(confirming)} />
+      )}
+      {renaming && (
+        <NameDialog
+          title="Renomear playlist"
+          initial={list.name}
+          confirmLabel="Salvar"
+          onClose={() => setRenaming(false)}
+          onSubmit={(name) => {
+            rename(list.id, name);
+            setRenaming(false);
+          }}
+        />
+      )}
       {problem && <p role="alert" className="px-4 pb-2 text-[13px] text-rose-500">{problem}</p>}
       {reordering && list.tracks.length > 1 ? (
         <ReorderList tracks={list.tracks} onMove={(from, to) => moveTrack(list.id, from, to)} />
@@ -363,7 +461,13 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({ view, onNavigate, 
       return (
         <>
           <div>
-            <SharedPlaylistView list={sharedList} onPlay={onPlay} onInvite={() => setInviting(sharedList)} />
+            <SharedPlaylistView
+              key={sharedList.id}
+              list={sharedList}
+              onPlay={onPlay}
+              onInvite={() => setInviting(sharedList)}
+              onGone={() => onNavigate({ kind: 'playlists' })}
+            />
           </div>
           {inviteSheet}
         </>

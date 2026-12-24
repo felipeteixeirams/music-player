@@ -1,6 +1,6 @@
 # Especificação: playlists colaborativas (esboço revisado)
 
-Status: **decidida em 2026-12-23, implementação em etapas**: feitos a caixa de avisos (fase 0), o banco (COLAB-1) e o perfil (COLAB-2), os dois em 2026-12-24 com as migrações `0008` e `0009` aplicadas no Supabase; convidar, aceitar e recusar (COLAB-3) e editar a duas (COLAB-4) implementados no branch, sem ir à `main` até o cartão 5. Primeira versão em 2026-11-02; **revisada no mesmo dia com as decisões do usuário** (seção abaixo). Pertence ao master [Contas e dados](../../masters/accounts-and-data.md). Rótulos de evidência: 🔎 lido no código deste repositório; 📖 fonte externa; 💭 hipótese ou estimativa minha, não medida.
+Status: **decidida em 2026-12-23, implementação em etapas**: feitos a caixa de avisos (fase 0), o banco (COLAB-1) e o perfil (COLAB-2), os dois em 2026-12-24 com as migrações `0008` e `0009` aplicadas no Supabase; convidar, aceitar e recusar (COLAB-3), editar a duas (COLAB-4) e remover, sair, excluir e liberar (COLAB-5) implementados no branch; a migração `0010` (aviso de liberação) é aplicada depois de o app estar em produção. Primeira versão em 2026-11-02; **revisada no mesmo dia com as decisões do usuário** (seção abaixo). Pertence ao master [Contas e dados](../../masters/accounts-and-data.md). Rótulos de evidência: 🔎 lido no código deste repositório; 📖 fonte externa; 💭 hipótese ou estimativa minha, não medida.
 
 ## Objetivo
 
@@ -119,6 +119,15 @@ A fila da esteira é local; esta seção é a cópia durável dos cartões. Todo
 - **AC2** A convidada SHALL poder sair, perdendo o acesso; as faixas que adicionou ficam com a dona.
 - **AC3** Cada uma dessas ações SHALL pedir confirmação que diga o efeito para as duas pessoas.
 - **AC4** WHEN a funcionalidade for liberada THEN cada conta SHALL receber um aviso, uma única vez, pedindo para completar nome e foto.
+
+**Como ficou (2026-12-24; INV-COLAB-10 e 11 no master):**
+
+- Dona: lápis (renomear) sempre; na lista ativa, "⋯" com "Remover <nome>" e "Excluir playlist"; com convite pendente ou só dela, a lixeira "Excluir playlist". Convidada: "⋯" com "Sair da playlist".
+- Confirmações: excluir com convidada, `Isto apaga "Treino" para você e para Ana. Não dá para desfazer.` (sem o artigo "a" do esboço, que dependeria do gênero do nome); com convite pendente, diz que o convite deixa de valer; só da dona, que as músicas continuam no app. Remover: `Ana perde o acesso. As faixas ficam com você.` Sair: `Você perde o acesso a "Treino". As faixas que você adicionou ficam com Bruno.` Cancelar convite segue sem confirmação.
+- Renomear vai pela fila de operações (seção "Sincronização"), vale sem rede e é enviado depois; remover, sair e excluir exigem rede.
+- Sair envia antes o que a convidada ainda não enviou; se não conseguir, ela não sai e a tela explica. Quem é removida sem ter enviado perde essas mudanças, com o aviso de mudança recusada.
+- Aviso de liberação: `supabase/migrations/0010_shared_playlists_release.sql`. **Ordem:** publicar o app em produção, conferir, e só então executar a migração no SQL Editor. Reexecutar não repete o aviso.
+- Risco que sobra: outro aparelho da mesma conta da dona que ainda tenha a cópia pessoal antiga (não sincronizou desde o convite) e tenha alguma mudança pendente pode recriar a playlist como pessoal depois de a compartilhada ser excluída, porque o banco não guarda o registro da exclusão. Não há perda de faixas; é apagar de novo.
 
 ## Fora de escopo (por enquanto)
 

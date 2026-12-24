@@ -10,6 +10,7 @@ import { createSharedRemote } from '../utils/sharedPlaylistsRemote';
 import {
   applyOps,
   flushOps,
+  forgetList,
   inviteProblem,
   loadOps,
   mergeCopies,
@@ -23,6 +24,7 @@ import {
   saveWritten,
   trackRefusal,
   UNDO_MS,
+  UNSENT_MESSAGE,
   wasInvited,
   writtenIds,
   type PendingInvite,
@@ -32,6 +34,7 @@ import {
 import { loadDropped, loadUnsent, saveDropped, saveUnsent, sentTracks } from '../utils/userDataSync';
 import {
   addTrackToPlaylist,
+  cleanName,
   createPlaylist,
   deletePlaylist,
   loadPlaylists,
@@ -84,6 +87,10 @@ interface PlaylistsContextType {
   invitePerson: (playlistId: string, personId: string) => Promise<string | null>;
   respondInvite: (playlistId: string, accept: boolean) => Promise<string | null>;
   cancelInvite: (playlistId: string) => Promise<string | null>;
+  /** The owner takes the guest out, or deletes the list; the guest leaves it (COLAB-5). Never queued. */
+  removeGuest: (playlistId: string) => Promise<string | null>;
+  deleteShared: (playlistId: string) => Promise<string | null>;
+  leaveShared: (playlistId: string) => Promise<string | null>;
   /** The removal of a shared list's track that can still be undone (the latest one); null when there is none. */
   undoable: { opId: string; playlistId: string } | null;
   undoRemove: (opId: string) => void;
@@ -303,6 +310,27 @@ export const PlaylistsProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     return next;
   }, [userId, sendPending, refreshShared]);
 
+  // ------------------------------------------------------------- remove, leave, delete (COLAB-5)
+  /** After the reads and sends under way, so none of them puts back what this takes out. */
+  const onChain = useCallback(<T,>(job: () => Promise<T>): Promise<T> => {
+    const next = reading.current.then(job, job);
+    reading.current = next.catch(() => undefined);
+    return next;
+  }, []);
+
+  /** Takes a deleted or left list from the device at once, with what waited for it (the next read may fail). */
+  const forget = useCallback(
+    (id: string) => {
+      forgetList(storage, id);
+      saveUnsent(storage, loadUnsent(storage).filter((p) => p.id !== id));
+      const { [id]: _gone, ...dropped } = loadDropped(storage);
+      saveDropped(storage, dropped);
+      setOps(loadOps(storage));
+      keepShared(sharedRef.current.filter((l) => l.id !== id));
+    },
+    [storage, keepShared]
+  );
+
   // A held removal leaves when its time to be undone is over
   useEffect(() => {
     const waiting = ops.flatMap((o) => (o.kind === 'remove' && o.holdUntil > Date.now() ? [o.holdUntil] : []));
@@ -402,6 +430,37 @@ export const PlaylistsProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     [act]
   );
 
+  const removeGuest = useCallback(
+    (playlistId: string) => act(({ remote }) => onChain(() => remote.removeGuest(playlistId))),
+    [act, onChain]
+  );
+
+  const deleteShared = useCallback(
+    (playlistId: string) =>
+      act(({ remote }) =>
+        onChain(async () => {
+          await remote.deleteShared(playlistId);
+          forget(playlistId);
+        })
+      ),
+    [act, onChain, forget]
+  );
+
+  // What the person changed and did not send yet goes first: the tracks they added stay with the owner
+  const leaveShared = useCallback(
+    (playlistId: string) =>
+      act((account) =>
+        onChain(async () => {
+          saveOps(storage, loadOps(storage).map((o) => (o.kind === 'remove' && o.playlistId === playlistId ? { ...o, holdUntil: 0 } : o)));
+          await sendPending(account);
+          if (loadOps(storage).some((o) => o.playlistId === playlistId)) return UNSENT_MESSAGE;
+          await account.remote.leave(playlistId);
+          forget(playlistId);
+        })
+      ),
+    [act, onChain, storage, sendPending, forget]
+  );
+
   const shared = useMemo(() => {
     const personal = new Set(playlists.map((p) => p.id));
     // A list of one's own that never got to the invite is what a move cut off by the network left behind
@@ -484,7 +543,17 @@ export const PlaylistsProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     [playlists.length]
   );
 
-  const rename = useCallback((id: string, name: string) => setPlaylists((c) => renamePlaylist(c, id, name)), []);
+  const rename = useCallback(
+    (id: string, name: string) => {
+      const list = sharedById(id);
+      if (!list) setPlaylists((c) => renamePlaylist(c, id, name));
+      // Only the owner renames (L6)
+      else if (list.ownerId === userId && cleanName(name) && cleanName(name) !== list.name) {
+        change([{ opId: newId(), playlistId: id, kind: 'rename', name: cleanName(name) }]);
+      }
+    },
+    [sharedById, userId, change]
+  );
   const remove = useCallback((id: string) => setPlaylists((c) => deletePlaylist(c, id)), []);
   const addTrack = useCallback(
     (id: string, track: Track) => {
@@ -557,6 +626,9 @@ export const PlaylistsProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       invitePerson,
       respondInvite,
       cancelInvite,
+      removeGuest,
+      deleteShared,
+      leaveShared,
       undoable,
       undoRemove,
       trackNotice,
@@ -590,6 +662,9 @@ export const PlaylistsProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       invitePerson,
       respondInvite,
       cancelInvite,
+      removeGuest,
+      deleteShared,
+      leaveShared,
       undoable,
       undoRemove,
       trackNotice,
