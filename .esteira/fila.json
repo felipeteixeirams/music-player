@@ -168,6 +168,30 @@
    "obs": "",
    "resultado": null,
    "frente": "Colaborativa"
+  },
+  {
+   "id": "AVISOS-1",
+   "titulo": "Consertar a caixa de avisos",
+   "fase": "pronto",
+   "faseDesde": "2026-12-24T01:16",
+   "risco": "alto",
+   "arquivos": [
+    "src/utils/notifications.ts",
+    "src/utils/notificationsRemote.ts",
+    "src/context/NotificationsContext.tsx",
+    "src/components/NotificationsScreen.tsx",
+    "tests/notifications.test.ts",
+    "tests/e2e/notifications.spec.ts",
+    "tests/e2e/fixtures.ts",
+    ".esteira/falhas-conhecidas.json",
+    "docs/masters/accounts-and-data.md",
+    "docs/specs/current/notifications-fix.spec.md"
+   ],
+   "spec": "docs/specs/current/notifications-fix.spec.md",
+   "dep": null,
+   "obs": "",
+   "resultado": null,
+   "frente": "Colaborativa"
   }
  ]
 }
