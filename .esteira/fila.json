@@ -171,8 +171,8 @@
   {
    "id": "COLAB-5",
    "titulo": "Remover, sair, excluir e liberar",
-   "fase": "pronto",
-   "faseDesde": "2026-12-24T19:51",
+   "fase": "entregue",
+   "faseDesde": "2026-12-24T20:09",
    "risco": "alto",
    "arquivos": [
     "supabase/migrations/0010_shared_playlists_release.sql",
@@ -196,9 +196,25 @@
    ],
    "spec": "docs/specs/current/collaborative-playlists.spec.md",
    "dep": "COLAB-4",
-   "obs": "",
-   "resultado": null,
-   "frente": "Colaborativa"
+   "obs": "só no branch claude/colab-banco-perfil. 0010 só depois de o app com COLAB-3 a 5 publicado. P3 abertos: teste não protege o revoke da tabela nova; faixa posta pela convidada durante a saída é descartada sem aviso; saída prossegue se o banco recusa uma pendência; navegação atrasada depois de sair/excluir. Segurança (baixas): ações de vínculo não conferem a conta atual; loadOps aceita rename sem nome texto. Risco: outro aparelho da dona pode recriar como pessoal uma playlist excluída. Desfazer: git revert 8e11a2e 5121626 no branch de trabalho.",
+   "resultado": {
+    "passou": true,
+    "o_que": "Remover, sair, renomear, excluir e aviso de liberação no branch claude/colab-banco-perfil (8e11a2e); NÃO está na main. SQL novo: 0010, ainda não aplicada.",
+    "evidencia": "8e11a2e: npm test 585 passam, 0 falhas; lint limpo; e2e 223 passam; check-bundle ok; revisão e segurança aprovadas na 1a rodada",
+    "naoExercitado": [
+     "0010 e funções de remover/sair/excluir/renomear no Supabase real",
+     "iPhone e app instalado",
+     "conferência visual (larguras estreitas, nomes longos)",
+     "renomear sem rede e recusa do banco só em teste unitário",
+     "convidada removida com mudanças não enviadas",
+     "resposta perdida depois de o banco excluir, remover ou sair",
+     "outro aparelho da dona com pendência depois da exclusão",
+     "aviso de liberação em e2e",
+     "CI (job checks): sem PR nem push na main"
+    ]
+   },
+   "frente": "Colaborativa",
+   "validacao": "pendente"
   },
   {
    "id": "AVISOS-1",
