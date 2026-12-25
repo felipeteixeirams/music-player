@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { Heart, Music, ListPlus, MinusCircle, MoreHorizontal } from 'lucide-react';
+import { Heart, Music, ListPlus, MoreHorizontal } from 'lucide-react';
 import { TrackActionsSheet } from './TrackActionsSheet';
 import { TrackPlaybackIcon, SoundWaveEqualizer } from './PlaybackIcon';
 import { Track } from '../types/music';
@@ -14,7 +14,7 @@ interface TrackListProps {
   tracks: Track[];
   title?: string;
   onTrackSelect: (track: Track) => void;
-  /** Inside a playlist: shows a button that takes the track out of it, instead of the one that adds it to a playlist. */
+  /** Inside a playlist: the row keeps only "⋯", whose sheet favorites the track and takes it out (LAYOUT-3). */
   onRemove?: (track: Track) => void;
   emptyMessage?: string;
   /** Total in the whole list when it is loaded page by page; shown as "N de TOTAL". */
@@ -136,7 +136,7 @@ export const TrackList: React.FC<TrackListProps> = ({
                 </div>
               </div>
 
-              {/* Right Slot: Duration, equalizer indicator, playlist and favorite */}
+              {/* Right Slot: Duration, equalizer indicator and actions */}
               <div className="flex items-center gap-2 shrink-0 ml-3">
                 {isThisTrackPlaying ? (
                   <SoundWaveEqualizer isPlaying={true} className="h-3.5 w-3.5 mr-0.5" barClassName="bg-accent" />
@@ -146,45 +146,36 @@ export const TrackList: React.FC<TrackListProps> = ({
                   </span>
                 )}
 
-                {onRemove ? (
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onRemove(track);
-                    }}
-                    aria-label={`Remover ${track.title} da playlist`}
-                    className="p-1.5 rounded-full text-label-secondary hover:text-label transition-transform active:scale-75"
-                  >
-                    <MinusCircle className="w-4 h-4" />
-                  </button>
-                ) : (
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      openAddToPlaylist(track);
-                    }}
-                    aria-label={`Adicionar ${track.title} a uma playlist`}
-                    className="p-1.5 rounded-full text-label-secondary hover:text-label transition-transform active:scale-75"
-                  >
-                    <ListPlus className="w-4 h-4" />
-                  </button>
-                )}
+                {!onRemove && (
+                  <>
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        openAddToPlaylist(track);
+                      }}
+                      aria-label={`Adicionar ${track.title} a uma playlist`}
+                      className="p-1.5 rounded-full text-label-secondary hover:text-label transition-transform active:scale-75"
+                    >
+                      <ListPlus className="w-4 h-4" />
+                    </button>
 
-                {/* Like / Favorite Button */}
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    toggleLike(track);
-                  }}
-                  aria-label={liked ? 'Remover dos favoritos' : 'Adicionar aos favoritos'}
-                  className="p-1.5 rounded-full text-label-secondary hover:text-label transition-transform active:scale-75"
-                >
-                  <Heart
-                    className={`w-4 h-4 ${
-                      liked ? 'fill-accent text-accent' : 'text-label-secondary hover:text-label'
-                    }`}
-                  />
-                </button>
+                    {/* Like / Favorite Button */}
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleLike(track);
+                      }}
+                      aria-label={liked ? 'Remover dos favoritos' : 'Adicionar aos favoritos'}
+                      className="p-1.5 rounded-full text-label-secondary hover:text-label transition-transform active:scale-75"
+                    >
+                      <Heart
+                        className={`w-4 h-4 ${
+                          liked ? 'fill-accent text-accent' : 'text-label-secondary hover:text-label'
+                        }`}
+                      />
+                    </button>
+                  </>
+                )}
                 <button
                   onClick={(e) => {
                     e.stopPropagation();
@@ -211,7 +202,7 @@ export const TrackList: React.FC<TrackListProps> = ({
           onRetry={onRetry ?? onLoadMore}
         />
       )}
-      {actionTrack && <TrackActionsSheet track={actionTrack} onClose={() => setActionTrack(null)} />}
+      {actionTrack && <TrackActionsSheet track={actionTrack} onRemove={onRemove} onClose={() => setActionTrack(null)} />}
     </section>
   );
 };
