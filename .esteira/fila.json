@@ -470,8 +470,8 @@
   {
    "id": "LAYOUT-3",
    "titulo": "Enxugar os botões do topo da playlist (menu ⋯)",
-   "fase": "implementando",
-   "faseDesde": "2026-12-25T19:47",
+   "fase": "entregue",
+   "faseDesde": "2026-12-25T20:27",
    "risco": "normal",
    "arquivos": [
     "src/components/LibraryScreen.tsx",
@@ -487,10 +487,22 @@
    ],
    "spec": "docs/specs/current/playlist-header.spec.md",
    "dep": null,
-   "obs": "2026-12-25: escolhido Tocar, Aleatório e menu ⋯; espera a captura da playlist do Spotify que o usuário vai mandar, para inspiração.",
-   "resultado": null,
+   "obs": "2026-12-25: escolhido Tocar, Aleatório e menu ⋯; espera a captura da playlist do Spotify que o usuário vai mandar, para inspiração. | P3 abertos: folha ⋯ da faixa sem rolagem em tela muito baixa; foto do topo não relê após editar o perfil; spec collaborative-playlists ainda cita lápis e lixeira.",
+   "resultado": {
+    "passou": true,
+    "o_que": "Topo da playlist com menu ⋯ (4717f2d), no branch de trabalho; vai à main junto com AVISOS-3. Sem SQL.",
+    "evidencia": "4717f2d: npm test 589 passam, 0 falhas; lint limpo; e2e 257 passam, 1 falha já existente; check-bundle ok; revisão aprovada",
+    "naoExercitado": [
+     "iPhone (PWA e Safari)",
+     "área segura do menu da faixa com os itens novos",
+     "tema claro e contraste",
+     "foto do perfil com erro, sem rede ou trocada com a playlist aberta",
+     "aleatório e ▶ na compartilhada"
+    ]
+   },
    "frente": "Layout",
-   "validar": true
+   "validar": true,
+   "validacao": "pendente"
   },
   {
    "id": "PERFIL-1",
