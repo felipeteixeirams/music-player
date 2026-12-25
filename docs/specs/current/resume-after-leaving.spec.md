@@ -1,6 +1,6 @@
 # Retomar a faixa ao voltar ao app (RETOMA-1)
 
-Status: **decidido em 2026-12-25, não implementado.**
+Status: **implementado em 2026-12-25 (INV-PLAY-29), testado só no Chromium com o player simulado; sem teste no iPhone.**
 
 Do master [Integrações de música](../../masters/music-integrations.md).
 
@@ -25,6 +25,10 @@ Retomar sozinho se a pessoa ficou fora por até 10 minutos. Recusadas: retomar s
 - **AC5** O sistema SHALL registrar no Diagnóstico a tentativa de retomada e o resultado.
 - **AC6** O sistema SHALL manter o comportamento de rádio, podcast e prévia (INV-PLAY-05).
 
-## Na implementação
+## Como ficou
 
-Criar o invariante no master (o próximo livre é INV-PLAY-29) com o teste que o cita, acrescentar o roteiro de aparelho em `validation-checklist.spec.md` e a linha na matriz como ⬜ até o teste no iPhone.
+- A volta ao app é examinada 1,5 s depois: relógio parado com a tela ainda em "tocando" significa que o sistema parou a faixa. `youtubeEngine.resume` pede o play (e reposiciona, se o player perdeu o ponto por mais de 2 s).
+- **Deu certo** só quando o player diz que toca e o relógio anda 0,5 s; enquanto isso o botão mostra carregamento. Sem isso em 6 s, ▶ com o aviso.
+- A ausência é medida pelo relógio do sistema, da saída até a volta. Sair de novo antes de a retomada se resolver mantém o instante da primeira saída.
+- Testes: `tests/e2e/playback.spec.ts`, grupo "retomar a faixa completa ao voltar ao app" (INV-PLAY-29). O AC6 é coberto também pelo teste INV-PLAY-05 (prévia).
+- Aparelho: roteiro [T37](validation-checklist.spec.md) e linha própria na [matriz](compatibility-matrix.spec.md), ambos em aberto.

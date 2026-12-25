@@ -246,6 +246,30 @@ class YouTubeEngine {
     if (!this.started) this.armRetry();
   }
 
+  /** What the loaded video is doing and where it stands (null with no player or video, or no answer). */
+  progress(): { playing: boolean; seconds: number } | null {
+    if (!this.ready || !this.api || !this.videoId) return null;
+    try {
+      return { playing: this.api.getPlayerState() === STATE.PLAYING, seconds: this.api.getCurrentTime() };
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Asks a video the system paused to go on from `fromSeconds`, with no tap and with the retries of a first start. Whether
+   * the iPhone accepts it is not known: the caller has to watch the clock (`progress`).
+   */
+  resume(fromSeconds: number): void {
+    if (!this.ready || !this.api || !this.videoId) return;
+    this.wantPlay = true;
+    this.started = false;
+    // The player may have lost its place while the app was away
+    if (Math.abs(this.api.getCurrentTime() - fromSeconds) > 2) this.api.seekTo(fromSeconds, true);
+    this.api.playVideo();
+    this.armRetry();
+  }
+
   pause(): void {
     this.wantPlay = false;
     // The tap that releases the frame starts the reserve video, and the track change pauses what played before: that

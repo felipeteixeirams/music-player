@@ -514,3 +514,160 @@ test('INV-PLAY-24: ao sair do app e voltar, o Diagnóstico mostra o que o player
   await expect(log).toContainText(/player do YouTube mudou para pausado \d+ s depois de o app sair/);
   await expect(log).toContainText(/player do YouTube ao voltar \(fora \d+ s\): pausado em \d+ s/);
 });
+
+test.describe('retomar a faixa completa ao voltar ao app', () => {
+  // The clock of the app can be pushed ahead, to be "away" for minutes without waiting
+  async function playFullTrack(page: Page) {
+    await page.addInitScript(() => {
+      const realNow = Date.now.bind(Date);
+      Date.now = () => realNow() + ((window as any).__skew ?? 0);
+    });
+    await fakeYouTube(page);
+    await stubApi(page, { videoIds: [FIRST] });
+    await page.goto('/');
+    await expect(page.getByRole('heading', { level: 1, name: 'Início' })).toBeVisible();
+    await expect.poll(() => page.evaluate(() => (window as any).__yt?.created ?? 0), { timeout: 8000 }).toBe(1);
+    await topHit(page).click();
+    await expect.poll(() => loadedVideo(page)).toBe(FIRST);
+    await expect(page.getByRole('button', { name: 'Pausar música' })).toBeVisible({ timeout: 10_000 });
+    await expect.poll(() => page.evaluate(() => (window as any).__ytPlayer.getCurrentTime()), { timeout: 10_000 }).toBeGreaterThan(3.5);
+  }
+
+  const setVisibility = (page: Page, state: 'hidden' | 'visible') =>
+    page.evaluate((value) => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => value });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, state);
+
+  /** Leaves the app, the system pauses the video, `seconds` go by and the app comes back. Returns where it stopped. */
+  async function awayWithSystemPause(page: Page, seconds: number): Promise<number> {
+    await setVisibility(page, 'hidden');
+    const stoppedAt: number = await page.evaluate(() => {
+      const player = (window as any).__ytPlayer;
+      player.set(2);
+      return player.getCurrentTime();
+    });
+    await page.evaluate((ms) => { (window as any).__skew = ((window as any).__skew ?? 0) + ms; }, seconds * 1000);
+    await setVisibility(page, 'visible');
+    return stoppedAt;
+  }
+
+  const plays = (page: Page) => page.evaluate(() => (window as any).__yt.plays as number);
+  const notice = (page: Page) => page.getByText(/pausou a faixa completa ao sair do app/);
+  const openLog = async (page: Page) => {
+    await page.getByRole('button', { name: 'Abrir ajustes' }).click();
+    await page.getByRole('button', { name: 'Diagnóstico de reprodução' }).click();
+    return page.getByTestId('playback-log');
+  };
+
+  test('INV-PLAY-29 AC1 AC5: até 10 minutos fora, a faixa completa que o sistema pausou volta sozinha, do ponto em que parou, sem aviso', async ({ page }) => {
+    await playFullTrack(page);
+    await setVisibility(page, 'hidden');
+    // The system pauses it and the player forgets where it was
+    const stoppedAt: number = await page.evaluate(() => {
+      const player = (window as any).__ytPlayer;
+      player.set(2);
+      const at = player.getCurrentTime();
+      player.base = 0;
+      (window as any).__skew = 599_000;
+      return at;
+    });
+    const before = await plays(page);
+    await setVisibility(page, 'visible');
+
+    await expect.poll(() => plays(page), { timeout: 8000 }).toBeGreaterThan(before);
+    await expect(page.getByRole('button', { name: 'Pausar música' })).toBeVisible({ timeout: 8000 });
+    expect(await page.evaluate(() => (window as any).__ytPlayer.getCurrentTime())).toBeGreaterThanOrEqual(stoppedAt - 0.5);
+    expect(await page.evaluate(() => (window as any).__yt.loads.length)).toBe(1);
+    await expect(notice(page)).toHaveCount(0);
+    const log = await openLog(page);
+    await expect(log).toContainText(/retomada automática: tentando \(fora 599 s, do ponto \d+ s\)/);
+    await expect(log).toContainText(/retomada automática: deu certo/);
+  });
+
+  test('INV-PLAY-29 INV-PLAY-01 AC2 AC5: se a retomada não produz som, o botão volta a ▶ com o aviso, sem nunca dizer "tocando"', async ({ page }) => {
+    await playFullTrack(page);
+    // The player answers "playing" and is paused again at once: its clock never moves
+    await page.evaluate(() => {
+      const player = (window as any).__ytPlayer;
+      player.playVideo = () => { (window as any).__yt.plays += 1; player.set(1); player.set(2); };
+    });
+    await awayWithSystemPause(page, 60);
+
+    await expect(page.getByRole('button', { name: 'Carregando música' })).toBeVisible({ timeout: 5000 });
+    await expect(page.getByRole('button', { name: 'Pausar música' })).toHaveCount(0);
+    await expect(notice(page).first()).toBeVisible({ timeout: 10_000 });
+    await expect(miniPlay(page)).toHaveAccessibleName('Reproduzir música');
+    await expect(await openLog(page)).toContainText(/retomada automática: sem som/);
+  });
+
+  test('INV-PLAY-29 AC3: mais de 10 minutos fora, nada é retomado sozinho: fica o aviso com o ▶', async ({ page }) => {
+    await playFullTrack(page);
+    const before = await plays(page);
+    await awayWithSystemPause(page, 601);
+    await expect(notice(page).first()).toBeVisible({ timeout: 6000 });
+    await expect(miniPlay(page)).toHaveAccessibleName('Reproduzir música');
+    await page.waitForTimeout(2000);
+    expect(await plays(page)).toBe(before);
+    await expect(await openLog(page)).toContainText(/retomada automática: não tentada \(fora 601 s, mais de 10 minutos\)/);
+  });
+
+  test('INV-PLAY-29 AC3: sair de novo antes de a retomada se resolver não zera os 10 minutos', async ({ page }) => {
+    await playFullTrack(page);
+    const before = await plays(page);
+    await awayWithSystemPause(page, 540);
+    // Out again at once, before the app looks at the clock
+    await awayWithSystemPause(page, 540);
+    await expect(notice(page).first()).toBeVisible({ timeout: 6000 });
+    expect(await plays(page)).toBe(before);
+  });
+
+  test('INV-PLAY-29 AC4: faixa que já estava pausada ao sair não começa a tocar na volta', async ({ page }) => {
+    await playFullTrack(page);
+    await miniPlay(page).click();
+    await expect(miniPlay(page)).toHaveAccessibleName('Reproduzir música');
+    const before = await plays(page);
+    await awayWithSystemPause(page, 30);
+    await page.waitForTimeout(3000);
+    expect(await plays(page)).toBe(before);
+    await expect(miniPlay(page)).toHaveAccessibleName('Reproduzir música');
+    await expect(notice(page)).toHaveCount(0);
+  });
+
+  test('INV-PLAY-29 AC2: um toque em pausar durante a tentativa cancela a retomada', async ({ page }) => {
+    await playFullTrack(page);
+    await page.evaluate(() => {
+      (window as any).__ytMode = 'blocked';
+    });
+    await awayWithSystemPause(page, 30);
+    const loading = page.getByRole('button', { name: 'Carregando música' });
+    await expect(loading).toBeVisible({ timeout: 5000 });
+    await loading.click();
+    await expect(miniPlay(page)).toHaveAccessibleName('Reproduzir música');
+    const before = await plays(page);
+    await page.waitForTimeout(7000);
+    expect(await plays(page)).toBe(before);
+    await expect(miniPlay(page)).toHaveAccessibleName('Reproduzir música');
+    await expect(notice(page)).toHaveCount(0);
+  });
+
+  test('INV-PLAY-29 INV-PLAY-05 AC6: a rádio ao vivo (áudio nativo) não passa pela retomada automática', async ({ page }) => {
+    await stubApi(page);
+    await page.route('https://stream.example/**', (route) =>
+      route.fulfill({ status: 200, contentType: 'audio/wav', body: Buffer.from(silentClip(20).split(',')[1], 'base64') })
+    );
+    await page.goto('/');
+    await expect(page.getByRole('heading', { level: 1, name: 'Início' })).toBeVisible();
+    await page.locator('nav[aria-label="Navegação Principal"] button[aria-label="Rádio"]').click();
+    await page.getByRole('region', { name: 'Mais rádios ao vivo' }).getByRole('button', { name: 'Rock' }).click();
+    await page.getByRole('button', { name: 'Ouvir Rádio rock Teste ao vivo' }).click();
+    await expect(page.getByRole('button', { name: 'Pausar música' })).toBeVisible({ timeout: 10_000 });
+    await setVisibility(page, 'hidden');
+    await page.waitForTimeout(1200);
+    await setVisibility(page, 'visible');
+    await page.waitForTimeout(2200);
+    await expect(miniPlay(page)).toHaveAccessibleName('Pausar música');
+    await expect(notice(page)).toHaveCount(0);
+    await expect(await openLog(page)).not.toContainText('retomada automática');
+  });
+});

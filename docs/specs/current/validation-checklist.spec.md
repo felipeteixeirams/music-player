@@ -433,6 +433,19 @@ Esperado: nenhuma coleção vazia; a descrição bate com as faixas (rock nacion
 
 Esperado: o cartão reage na mesma sessão, sem recarregar o app; o nome do artista no cartão confere com o que foi curtido ou tocado.
 
+### T37: retomar a faixa ao voltar ao app (INV-PLAY-29)
+
+Confirma ou desmente a hipótese de que o iPhone aceita retomar sem toque a faixa completa. Faça no **app instalado** e, se quiser, repita no navegador.
+
+1. Toque uma faixa completa e deixe tocar uns 30 segundos.
+2. Vá para a tela inicial do iPhone, fique **1 minuto** fora e volte. Sem tocar em nada, anote: a música voltou sozinha? Do ponto em que parou? Apareceu ▶ ou algum aviso?
+3. Repita bloqueando a tela com o botão lateral por 1 minuto.
+4. Repita ficando fora **mais de 10 minutos**. Esperado: não volta sozinha; aparece o ▶ com o aviso.
+5. Pause a faixa, saia e volte. Esperado: continua pausada.
+6. Copie o Diagnóstico: as linhas `retomada automática: …` dizem o que o app tentou e o resultado.
+
+Esperado nos passos 2 e 3 (hipótese): volta sozinha; se o iPhone recusar, aparece `sem som em 6 s`, o ▶ e o aviso, sem a tela dizer "tocando". Registre o resultado na matriz no mesmo dia.
+
 ## Registro
 
 | Teste | Data | Aparelho e navegador | Resultado | Observações |
@@ -470,3 +483,4 @@ Esperado: o cartão reage na mesma sessão, sem recarregar o app; o nome do arti
 | T34 | | | ⬜ | |
 | T35 | | | ⬜ | |
 | T36 | | | ⬜ | |
+| T37 | | | ⬜ | |
