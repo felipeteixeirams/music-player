@@ -23,4 +23,6 @@ Separar os dois casos. Recusadas: um texto único para os dois; deixar como est�
 - **AC3** WHEN a confirmação do código falhar por erro do servidor sem falha de envio THEN o sistema SHALL mostrar o texto do AC1.
 - **AC4** O sistema SHALL manter os demais avisos (sem conexão, e-mail inválido, limite de pedidos, código incorreto) e a resposta igual para e-mail com e sem convite (INV-AUTH-04).
 
+O aviso visível é coberto também por ponta a ponta (`tests/e2e/login.spec.ts`, com `supabaseMock.ts` se preciso; liberado pelo usuário em 2026-12-25).
+
 O teste atual de `tests/authClient.test.ts` que espera "não conseguiu enviar" num 502 passa a esperar o texto do AC1: é a regra que mudou.
