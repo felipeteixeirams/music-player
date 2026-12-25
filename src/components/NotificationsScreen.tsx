@@ -1,25 +1,36 @@
 import React, { useEffect, useState } from 'react';
 import { Bell } from 'lucide-react';
 import { useNotifications } from '../context/NotificationsContext';
-import { noticeBody, noticeTitle } from '../utils/notifications';
+import { noticeBody, noticeTitle, visibleNotices } from '../utils/notifications';
 import { usePlaylists } from '../context/PlaylistsContext';
+import type { PendingInvite } from '../utils/sharedPlaylists';
 import { ProfileGate } from './InviteSheet';
 
 const dateFormat = new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 /**
- * The invites waiting for this person (COLAB-3), from `pending_invites()` read now: the notice of an invite stays in the
- * box after it is answered, so it never offers "Aceitar" by itself. All names are other people's text, shown as text.
+ * The invites waiting for this person (COLAB-3), from `pending_invites()` read now. If they cannot be read there is none,
+ * and the notice of the invite stays in the list.
  */
-const InviteCards: React.FC<{ onResult: (message: string) => void; result: string }> = ({ onResult, result }) => {
-  const { invites, me, refreshShared, respondInvite } = usePlaylists();
+function useMyPendingInvites(): PendingInvite[] {
+  const { invites, me, refreshShared } = usePlaylists();
   const [fresh, setFresh] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [needsProfile, setNeedsProfile] = useState<string | null>(null);
 
   useEffect(() => {
     void refreshShared().then(setFresh);
   }, [refreshShared]);
+
+  return fresh ? invites.filter((invite) => invite.guestId === me) : [];
+}
+
+/**
+ * One card per pending invite: the notice of an invite stays in the box after it is answered, so it never offers
+ * "Aceitar" by itself. All names are other people's text, shown as text.
+ */
+const InviteCards: React.FC<{ mine: PendingInvite[]; onResult: (message: string) => void; result: string }> = ({ mine, onResult, result }) => {
+  const { respondInvite } = usePlaylists();
+  const [busy, setBusy] = useState(false);
+  const [needsProfile, setNeedsProfile] = useState<string | null>(null);
 
   const answer = async (playlistId: string, accept: boolean) => {
     setBusy(true);
@@ -29,7 +40,6 @@ const InviteCards: React.FC<{ onResult: (message: string) => void; result: strin
     onResult(problem ?? (accept ? 'Convite aceito. A playlist está em Playlists.' : 'Convite recusado.'));
   };
 
-  const mine = fresh ? invites.filter((invite) => invite.guestId === me) : [];
   return (
     <div className="px-4 space-y-2">
       {mine.map((invite) => (
@@ -76,6 +86,7 @@ export const NotificationsScreen: React.FC = () => {
   const { notices, status, markAllRead } = useNotifications();
   const [fresh, setFresh] = useState<Set<string>>(() => new Set());
   const [captured, setCaptured] = useState(false);
+  const mine = useMyPendingInvites();
 
   useEffect(() => {
     if (status !== 'ready' || captured) return;
@@ -97,7 +108,11 @@ export const NotificationsScreen: React.FC = () => {
     );
   }
 
-  const invites = <InviteCards result={result} onResult={setResult} />;
+  const invites = <InviteCards mine={mine} result={result} onResult={setResult} />;
+  const listed = visibleNotices(
+    notices,
+    mine.map((invite) => invite.playlistId)
+  );
 
   if (notices.length === 0) {
     return (
@@ -112,8 +127,9 @@ export const NotificationsScreen: React.FC = () => {
   return (
     <div className="space-y-2 pt-2">
     {invites}
+    {listed.length > 0 && (
     <ul className="px-4 pb-2 space-y-2" aria-label="Avisos">
-      {notices.map((notice) => (
+      {listed.map((notice) => (
         <li key={notice.id} className="rounded-card bg-fill-tertiary px-4 py-3">
           <div className="flex items-start gap-3">
             <div className="min-w-0 flex-1">
@@ -126,6 +142,7 @@ export const NotificationsScreen: React.FC = () => {
         </li>
       ))}
     </ul>
+    )}
     </div>
   );
 };

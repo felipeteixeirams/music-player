@@ -155,11 +155,17 @@ test('COLAB-3 AC5 AC6: a convidada vê quem, o nome e as faixas nos Avisos; ao a
 
   const other = await device(browser, guest);
   await other.page.getByRole('button', { name: 'Avisos, 1 novo' }).click();
-  await expect(other.page.getByText('Bruno convidou você para "Treino" (2 faixas).')).toBeVisible();
+  // AVISOS-3 AC1 AC4 AC5 INV-NOT-04: with the card on screen the sentence appears once, and the box is not "empty"
+  const sentence = other.page.getByText('Bruno convidou você para "Treino" (2 faixas).');
   await expect(other.page.getByRole('button', { name: 'Recusar' })).toBeVisible();
+  await expect(sentence).toHaveCount(1);
+  await expect(sentence).toBeVisible();
+  await expect(other.page.getByText('Nenhum aviso por enquanto.')).toHaveCount(0);
   await other.page.getByRole('button', { name: 'Aceitar' }).click();
   await expect(other.page.getByRole('button', { name: 'Aceitar' })).toHaveCount(0);
   await expect(other.page.getByText(/Convite aceito/)).toBeVisible();
+  // AVISOS-3 AC2: once answered, the notice is back in the list
+  await expect(other.page.getByRole('list', { name: 'Avisos' }).getByText('Bruno convidou você para "Treino" (2 faixas).')).toBeVisible();
 
   await nav(other.page, 'Início').click();
   await openPlaylists(other.page);
@@ -172,6 +178,23 @@ test('COLAB-3 AC5 AC6: a convidada vê quem, o nome e as faixas nos Avisos; ao a
   await page.reload();
   await openPlaylists(page);
   await expect(page.getByRole('button', { name: /^Treino/ })).toContainText(`com Ana ${stamp}`);
+  await other.context.close();
+});
+
+test('AVISOS-3 AC3 INV-NOT-04: sem conseguir ler os convites pendentes, o aviso aparece na lista', async ({ page, browser, request }) => {
+  const { user } = await ownerWithPlaylist(request);
+  const stamp = user.id.slice(0, 6);
+  const guest = await person(request, `Ana ${stamp}`);
+  await open(page, user);
+  await openPlaylist(page);
+  await invite(page, `Ana ${stamp}`);
+  await expect(page.getByText(/aguardando/)).toBeVisible();
+
+  const other = await device(browser, guest);
+  await other.page.route('**/rest/v1/rpc/pending_invites', (route) => route.fulfill({ status: 500, json: { message: 'fora do ar' } }));
+  await other.page.getByRole('button', { name: 'Avisos, 1 novo' }).click();
+  await expect(other.page.getByRole('list', { name: 'Avisos' }).getByText('Bruno convidou você para "Treino" (2 faixas).')).toBeVisible();
+  await expect(other.page.getByRole('button', { name: 'Aceitar' })).toHaveCount(0);
   await other.context.close();
 });
 
