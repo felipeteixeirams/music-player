@@ -398,8 +398,8 @@
   {
    "id": "LOGIN-1",
    "titulo": "Aviso do login com o servidor fora do ar",
-   "fase": "pronto",
-   "faseDesde": "2026-12-25T18:40",
+   "fase": "entregue",
+   "faseDesde": "2026-12-25T19:47",
    "risco": "alto",
    "arquivos": [
     "src/utils/authClient.ts",
@@ -412,9 +412,19 @@
    ],
    "spec": "docs/specs/current/login-server-errors.spec.md",
    "dep": null,
-   "obs": "2026-12-25: usuário liberou o teste de ponta a ponta exigido na revisão (login.spec.ts e, se preciso, supabaseMock.ts). Código já feito em feat/LOGIN-1 (b86be94, local no orquestrador).",
-   "resultado": null,
-   "frente": "Login"
+   "obs": "2026-12-25: usuário liberou o teste de ponta a ponta exigido na revisão (login.spec.ts e, se preciso, supabaseMock.ts). Código já feito em feat/LOGIN-1 (b86be94, local no orquestrador). | Baixas anteriores ao cartão: com o envio de e-mail fora do ar dá para inferir quem tem convite; logRefusal pode mostrar e-mail no console.",
+   "resultado": {
+    "passou": true,
+    "o_que": "Aviso próprio do login quando o servidor está fora do ar, com e2e (4ec4d07). Sem SQL.",
+    "evidencia": "4ec4d07: npm test 589 passam, 0 falhas; lint limpo; e2e 249 passam, 3 falhas já existentes; check-bundle ok; revisão e segurança aprovadas",
+    "naoExercitado": [
+     "iPhone",
+     "Supabase real; causa do relato de 2026-12-25 não confirmada",
+     "status 501 e 521 a 529"
+    ]
+   },
+   "frente": "Login",
+   "validacao": "pendente"
   },
   {
    "id": "RETOMA-1",
