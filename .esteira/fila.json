@@ -342,6 +342,19 @@
     ]
    },
    "validacao": "pendente"
+  },
+  {
+   "id": "AVISOS-2",
+   "titulo": "Faixa de aviso no Início empurra o conteúdo: avaliar sino de notificações",
+   "fase": "decisao",
+   "faseDesde": "2026-12-25T01:23",
+   "risco": "normal",
+   "arquivos": [],
+   "spec": null,
+   "dep": null,
+   "obs": "",
+   "resultado": null,
+   "frente": "Layout"
   }
  ]
 }
