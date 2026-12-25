@@ -225,3 +225,34 @@ test('INV-AUTH-05: se o sistema tira o contexto WebGL, o canvas some e fica só 
   await expect(page.locator('main canvas')).toHaveCount(0);
   await expect(page.getByLabel('E-mail')).toBeVisible();
 });
+
+const UNAVAILABLE = 'O servidor está indisponível no momento. Tente de novo em um minuto.';
+
+/** The sign-in service failing with a server error on one of its routes. The mock is another origin, hence the CORS header. */
+const authFailsWith = (page: import('@playwright/test').Page, route: 'otp' | 'verify', status: number) =>
+  page.route(`**/auth/v1/${route}**`, (intercepted) =>
+    intercepted.fulfill({ status, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: '{"msg":"Database error"}' })
+  );
+
+test('LOGIN-1 AC1 (INV-AUTH-01): pedir o código com o servidor fora do ar diz que ele está indisponível', async ({ page }) => {
+  await stubApi(page, { signedIn: false });
+  await authFailsWith(page, 'otp', 502);
+  await page.goto('/');
+  await page.getByLabel('E-mail').fill(testUser('ana').email);
+  await page.getByRole('button', { name: 'Receber código' }).click();
+  await expect(page.getByRole('alert')).toHaveText(UNAVAILABLE);
+  await expect(page.getByLabel('Código')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Receber código' })).toBeEnabled();
+});
+
+test('LOGIN-1 AC3 (INV-AUTH-01): confirmar o código com o servidor fora do ar diz que ele está indisponível', async ({ page }) => {
+  await stubApi(page, { signedIn: false });
+  await authFailsWith(page, 'verify', 500);
+  await page.goto('/');
+  await page.getByLabel('E-mail').fill(testUser('ana').email);
+  await page.getByRole('button', { name: 'Receber código' }).click();
+  await page.getByLabel('Código').fill(VALID_CODE);
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await expect(page.getByRole('alert')).toHaveText(UNAVAILABLE);
+  await expect(page.getByRole('button', { name: 'Entrar', exact: true })).toBeEnabled();
+});
