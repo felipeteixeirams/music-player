@@ -345,17 +345,25 @@
   },
   {
    "id": "AVISOS-2",
-   "titulo": "Faixa de aviso no Início empurra o conteúdo: avaliar sino de notificações",
-   "fase": "aguardando_humano",
-   "faseDesde": "2026-12-25T01:26",
+   "titulo": "Sino de avisos no Início no lugar da faixa",
+   "fase": "pronto",
+   "faseDesde": "2026-12-25T01:27",
    "risco": "normal",
-   "arquivos": [],
-   "spec": null,
+   "arquivos": [
+    "src/App.tsx",
+    "src/components/TopBar.tsx",
+    "tests/e2e/notifications.spec.ts",
+    "tests/e2e/shared-playlists.spec.ts",
+    "docs/README.md",
+    "docs/masters/accounts-and-data.md",
+    "docs/specs/current/notifications-bell.spec.md"
+   ],
+   "spec": "docs/specs/current/notifications-bell.spec.md",
    "dep": null,
-   "obs": "Onde ficam os avisos: (A, recomendada) sino no topo do Início com contador, sem faixa; (B) contador na engrenagem e Avisos dentro de Ajustes; (C) bolinha na aba Biblioteca.",
+   "obs": "Onde ficam os avisos: (A, recomendada) sino no topo do Início com contador, sem faixa; (B) contador na engrenagem e Avisos dentro de Ajustes; (C) bolinha na aba Biblioteca. | decidido em 2026-12-25: opção A, sino no topo do Início",
    "resultado": null,
    "frente": "Layout",
-   "bloqueio": "decisao"
+   "validar": true
   }
  ]
 }

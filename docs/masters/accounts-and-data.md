@@ -162,5 +162,6 @@ Cada invariante tem um id e pelo menos um teste que o cita pelo id (`tests/docs.
 
 - [Esquema, RLS e cota por usuário](../specs/current/user-data-schema.spec.md)
 - [Playlists colaborativas (decidida, em implementação)](../specs/current/collaborative-playlists.spec.md): duas pessoas por playlist, convite por busca e lista de pessoas com aceite, bloqueada até haver avisos dentro do app, dona não sai (exclui ou remove a convidada), limite de 10, tabelas separadas das playlists pessoais, interface proposta, decisões das lacunas e critérios de aceite dos cartões COLAB-1 a COLAB-5.
+- [Sino de avisos no Início](../specs/current/notifications-bell.spec.md) (AVISOS-2, decidido em 2026-12-25, não implementado): o sino substitui a faixa de aviso do Início.
 - [Conserto da caixa de avisos](../specs/current/notifications-fix.spec.md) (AVISOS-1, consertado em 2026-12-24): o cliente lia a tabela errada desde `e17c32b`.
 - [Matriz de compatibilidade](../specs/current/compatibility-matrix.spec.md) (login e sincronização por ambiente)
