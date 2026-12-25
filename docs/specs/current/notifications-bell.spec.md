@@ -1,6 +1,6 @@
 # Sino de avisos no Início (AVISOS-2)
 
-Status: **decidido em 2026-12-25, não implementado.**
+Status: **implementado em 2026-12-25** (testes em `tests/e2e/notifications.spec.ts`); falta conferir no iPhone.
 
 Do master [Contas e dados](../../masters/accounts-and-data.md). Muda como o aviso aparece; a leitura e a marcação (INV-NOT-01 a 03) não mudam, salvo o trecho de INV-NOT-01 que cita o aviso no Início.
 
