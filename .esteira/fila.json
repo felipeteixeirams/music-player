@@ -413,6 +413,61 @@
    "obs": "",
    "resultado": null,
    "frente": "Login"
+  },
+  {
+   "id": "RETOMA-1",
+   "titulo": "Retomar a faixa sozinho ao voltar ao app (até 10 min)",
+   "fase": "pronto",
+   "faseDesde": "2026-12-25T18:44",
+   "risco": "alto",
+   "arquivos": [
+    "src/context/AudioContext.tsx",
+    "src/utils/youtubeEngine.ts",
+    "tests/e2e/playback.spec.ts",
+    "docs/masters/music-integrations.md",
+    "docs/specs/current/resume-after-leaving.spec.md",
+    "docs/specs/current/compatibility-matrix.spec.md",
+    "docs/specs/current/validation-checklist.spec.md",
+    "docs/README.md"
+   ],
+   "spec": "docs/specs/current/resume-after-leaving.spec.md",
+   "dep": null,
+   "obs": "",
+   "resultado": null,
+   "frente": "Reprodução",
+   "validar": true
+  },
+  {
+   "id": "LAYOUT-3",
+   "titulo": "Enxugar os botões do topo da playlist (menu ⋯)",
+   "fase": "aguardando_humano",
+   "faseDesde": "2026-12-25T18:44",
+   "risco": "normal",
+   "arquivos": [
+    "src/components/LibraryScreen.tsx"
+   ],
+   "spec": null,
+   "dep": null,
+   "obs": "2026-12-25: escolhido Tocar, Aleatório e menu ⋯; espera a captura da playlist do Spotify que o usuário vai mandar, para inspiração.",
+   "resultado": null,
+   "frente": "Layout",
+   "bloqueio": "decisao"
+  },
+  {
+   "id": "PERFIL-1",
+   "titulo": "Confirmação verde ao salvar o perfil",
+   "fase": "aguardando_humano",
+   "faseDesde": "2026-12-25T18:44",
+   "risco": "normal",
+   "arquivos": [
+    "src/components/ProfileSheet.tsx"
+   ],
+   "spec": null,
+   "dep": null,
+   "obs": "Opções: botão fica verde (recomendada), mensagem verde, ou fechar a folha e avisar. O usuário decide depois de mandar a captura do Spotify.",
+   "resultado": null,
+   "frente": "Perfil",
+   "bloqueio": "decisao"
   }
  ]
 }
