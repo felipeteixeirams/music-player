@@ -631,8 +631,8 @@
   {
    "id": "AVISOS-3",
    "titulo": "Convite pendente aparece duas vezes nos Avisos (CI vermelho)",
-   "fase": "pronto",
-   "faseDesde": "2026-12-25T19:55",
+   "fase": "entregue",
+   "faseDesde": "2026-12-25T20:36",
    "risco": "normal",
    "arquivos": [
     "src/components/NotificationsScreen.tsx",
@@ -647,8 +647,19 @@
    "spec": "docs/specs/current/invite-shown-once.spec.md",
    "dep": null,
    "obs": "",
-   "resultado": null,
-   "frente": "Colaborativa"
+   "resultado": {
+    "passou": true,
+    "o_que": "Convite pendente aparece uma vez nos Avisos (1093c30). Sem SQL.",
+    "evidencia": "1093c30: npm test 593 passam, 0 falhas; lint limpo; e2e 257 passam, 2 falhas já existentes; check-bundle ok; revisão aprovada",
+    "naoExercitado": [
+     "iPhone e app instalado",
+     "convite cancelado/expirado com o cartão na tela em e2e",
+     "vários convites pendentes e reconvite em e2e",
+     "Supabase real"
+    ]
+   },
+   "frente": "Colaborativa",
+   "validacao": "pendente"
   }
  ]
 }
