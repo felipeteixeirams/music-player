@@ -398,22 +398,23 @@
   {
    "id": "LOGIN-1",
    "titulo": "Aviso do login com o servidor fora do ar",
-   "fase": "aguardando_humano",
-   "faseDesde": "2026-12-25T18:49",
+   "fase": "pronto",
+   "faseDesde": "2026-12-25T18:40",
    "risco": "alto",
    "arquivos": [
     "src/utils/authClient.ts",
     "tests/authClient.test.ts",
     "docs/masters/accounts-and-data.md",
     "docs/README.md",
-    "docs/specs/current/login-server-errors.spec.md"
+    "docs/specs/current/login-server-errors.spec.md",
+    "tests/e2e/login.spec.ts",
+    "tests/e2e/supabaseMock.ts"
    ],
    "spec": "docs/specs/current/login-server-errors.spec.md",
    "dep": null,
-   "obs": "Código pronto em feat/LOGIN-1 (b86be94, local, não enviado): testes e lint ok, segurança aprovada. Revisão P2 mantido: falta e2e do aviso novo (AC1 e AC3). Recomendo incluir tests/e2e/login.spec.ts (e supabaseMock.ts se preciso) nos arquivos do cartão e voltar a pronto.",
+   "obs": "2026-12-25: usuário liberou o teste de ponta a ponta exigido na revisão (login.spec.ts e, se preciso, supabaseMock.ts). Código já feito em feat/LOGIN-1 (b86be94, local no orquestrador).",
    "resultado": null,
-   "frente": "Login",
-   "bloqueio": "decisao"
+   "frente": "Login"
   },
   {
    "id": "RETOMA-1",
@@ -441,34 +442,62 @@
   {
    "id": "LAYOUT-3",
    "titulo": "Enxugar os botões do topo da playlist (menu ⋯)",
-   "fase": "aguardando_humano",
-   "faseDesde": "2026-12-25T18:44",
+   "fase": "pronto",
+   "faseDesde": "2026-12-25T18:51",
    "risco": "normal",
    "arquivos": [
-    "src/components/LibraryScreen.tsx"
+    "src/components/LibraryScreen.tsx",
+    "src/components/TrackList.tsx",
+    "src/components/TrackActionsSheet.tsx",
+    "tests/e2e/shared-playlists.spec.ts",
+    "tests/e2e/improvements.spec.ts",
+    "tests/e2e/layout.spec.ts",
+    "tests/e2e/app.spec.ts",
+    "docs/masters/design-system.md",
+    "docs/specs/current/playlist-header.spec.md",
+    "docs/README.md"
    ],
-   "spec": null,
+   "spec": "docs/specs/current/playlist-header.spec.md",
    "dep": null,
    "obs": "2026-12-25: escolhido Tocar, Aleatório e menu ⋯; espera a captura da playlist do Spotify que o usuário vai mandar, para inspiração.",
    "resultado": null,
    "frente": "Layout",
-   "bloqueio": "decisao"
+   "validar": true
   },
   {
    "id": "PERFIL-1",
    "titulo": "Confirmação verde ao salvar o perfil",
-   "fase": "aguardando_humano",
-   "faseDesde": "2026-12-25T18:44",
+   "fase": "pronto",
+   "faseDesde": "2026-12-25T18:51",
    "risco": "normal",
    "arquivos": [
-    "src/components/ProfileSheet.tsx"
+    "src/components/ProfileSheet.tsx",
+    "tests/e2e/profile.spec.ts",
+    "docs/masters/accounts-and-data.md",
+    "docs/specs/current/profile-saved-feedback.spec.md",
+    "docs/README.md"
    ],
-   "spec": null,
+   "spec": "docs/specs/current/profile-saved-feedback.spec.md",
    "dep": null,
    "obs": "Opções: botão fica verde (recomendada), mensagem verde, ou fechar a folha e avisar. O usuário decide depois de mandar a captura do Spotify.",
    "resultado": null,
    "frente": "Perfil",
-   "bloqueio": "decisao"
+   "validar": true
+  },
+  {
+   "id": "LOGIN-2",
+   "titulo": "Falha no envio do e-mail revela quem tem convite (INV-AUTH-04)",
+   "fase": "decisao",
+   "faseDesde": "2026-12-25T19:04",
+   "risco": "alto",
+   "arquivos": [
+    "src/utils/authClient.ts"
+   ],
+   "spec": null,
+   "dep": null,
+   "obs": "Achado do orquestrador em 2026-12-25 (anterior ao LOGIN-1, não reproduzido aqui): com o envio de e-mail fora do ar, quem tem convite vê erro e quem não tem avança para a tela do código. Falta decidir o comportamento.",
+   "resultado": null,
+   "frente": "Login"
   }
  ]
 }
