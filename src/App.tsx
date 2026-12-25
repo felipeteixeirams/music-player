@@ -87,7 +87,7 @@ const MusicAppContent: React.FC = () => {
   const { compact, expand } = useScrollChrome();
   const { isWidescreen } = useTvMode();
   const { playlists, shared } = usePlaylists();
-  const { unread: unreadNotices } = useNotifications();
+  const { unread: unreadNotices, status: noticesStatus } = useNotifications();
   const { recent: recentTracks, entries: historyEntries, clear: clearHistory } = usePlayHistory();
   const { storage } = useAuth();
 
@@ -116,6 +116,8 @@ const MusicAppContent: React.FC = () => {
   const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
   // Where the user is inside the Library tab (null: its menu of sections)
   const [libraryView, setLibraryView] = useState<LibraryView | null>(null);
+  // The notice box was opened by the bell of the home screen, so its way back leads home
+  const [noticesFromHome, setNoticesFromHome] = useState(false);
   // Podcasts open from the Search tab: their search, or a show (reached from there or from the search results)
   const [podcastView, setPodcastView] = useState<{ kind: 'home' } | { kind: 'show'; show: PodcastShowSummary; from: 'home' | 'search' | 'library' } | null>(null);
 
@@ -182,6 +184,7 @@ const MusicAppContent: React.FC = () => {
     setPodcastView(null);
     // Tapping Library again goes back to its menu
     setLibraryView(null);
+    setNoticesFromHome(false);
     // Text typed in the search box belongs to the search screen; left behind it would filter the others
     if (tab !== 'search') setSearchQuery('');
     if (tab === 'search') setSearchScope('online');
@@ -370,6 +373,18 @@ const MusicAppContent: React.FC = () => {
   const isRadioTab = activeTab === 'radio' && !inDetail;
   const isLibraryTab = activeTab === 'library' && !inDetail;
   const hasTypedQuery = searchQuery.trim().length > 0;
+  // The bell is only on the first screen of the home, and only with something new in a box that could be read (INV-NOT-01)
+  const showsBell = activeTab === 'home' && !inDetail && noticesStatus === 'ready';
+  const openNoticesFromHome = () => {
+    handleSelectTab('library');
+    setLibraryView({ kind: 'notifications' });
+    setNoticesFromHome(true);
+  };
+  const backToHome = noticesFromHome && libraryView?.kind === 'notifications';
+  const leaveLibraryView = () => {
+    if (backToHome) handleSelectTab('home');
+    else if (libraryView) setLibraryView(libraryParent(libraryView));
+  };
   const screenTitle = activeMix
     ? activeMix.title
     : podcastView
@@ -421,7 +436,7 @@ const MusicAppContent: React.FC = () => {
       return true;
     }
     if (isLibraryTab && libraryView) {
-      setLibraryView(libraryParent(libraryView));
+      leaveLibraryView();
       return true;
     }
     return false;
@@ -477,7 +492,7 @@ const MusicAppContent: React.FC = () => {
               : activeCategory
               ? () => setSelectedCategoryId(null)
               : isLibraryTab && libraryView
-              ? () => setLibraryView(libraryParent(libraryView))
+              ? leaveLibraryView
               : undefined
           }
           backLabel={
@@ -494,7 +509,9 @@ const MusicAppContent: React.FC = () => {
                 ? artistStack[artistStack.length - 2].name
                 : 'Buscar'
               : isLibraryTab && libraryView
-              ? libraryTitle(libraryParent(libraryView), [...playlists, ...shared])
+              ? backToHome
+                ? 'Início'
+                : libraryTitle(libraryParent(libraryView), [...playlists, ...shared])
               : { home: 'Início', radio: 'Rádio', library: 'Biblioteca', search: 'Buscar' }[activeTab]
           }
           showSearch={isSearchTab}
@@ -509,6 +526,8 @@ const MusicAppContent: React.FC = () => {
           onSubmitOnlineSearch={performOnlineSearch}
           isSearchingOnline={onlineSearch.isLoading}
           onOpenSettings={() => setIsSettingsOpen(true)}
+          unreadNotices={showsBell ? unreadNotices : 0}
+          onOpenNotices={openNoticesFromHome}
           recentSearches={recentSearches}
           onSelectRecentSearch={performOnlineSearch}
           onClearRecentSearches={clearRecentSearches}
@@ -528,20 +547,6 @@ const MusicAppContent: React.FC = () => {
         />
 
         <main className="flex-1 space-y-4 page-enter">
-          {activeTab === 'home' && !inDetail && unreadNotices > 0 && (
-            <button
-              type="button"
-              onClick={() => {
-                handleSelectTab('library');
-                setLibraryView({ kind: 'notifications' });
-              }}
-              className="mx-4 flex w-[calc(100%-2rem)] items-center justify-between rounded-card bg-fill-tertiary px-4 py-3 text-left text-[15px] font-semibold text-accent active:scale-[0.98] transition-transform"
-            >
-              <span>{unreadNotices === 1 ? 'Você tem 1 aviso novo' : `Você tem ${unreadNotices} avisos novos`}</span>
-              <span aria-hidden="true">›</span>
-            </button>
-          )}
-
           {activeMix ? (
             <MixScreen mix={activeMix} />
           ) : podcastView ? (

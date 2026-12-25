@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ChevronLeft, Search, Loader2, Settings, Mic, X, Clock } from 'lucide-react';
+import { Bell, ChevronLeft, Search, Loader2, Settings, Mic, X, Clock } from 'lucide-react';
 
 interface SpeechRecognitionResultLike {
   transcript?: string;
@@ -50,7 +50,13 @@ interface TopBarProps {
   onClearRecentSearches?: () => void;
   onRemoveRecentSearch?: (term: string) => void;
   hideSettingsButton?: boolean;
+  /** Unread notices to show on the bell; without any (or without this) there is no bell. */
+  unreadNotices?: number;
+  onOpenNotices?: () => void;
 }
+
+/** The round buttons on the line of the title (bell and gear). */
+const TITLE_BUTTON = 'w-10 h-10 shrink-0 rounded-full bg-fill-tertiary text-label flex items-center justify-center active:scale-90 transition-transform';
 
 export const TopBar: React.FC<TopBarProps> = ({
   title,
@@ -67,7 +73,9 @@ export const TopBar: React.FC<TopBarProps> = ({
   onSelectRecentSearch,
   onClearRecentSearches,
   onRemoveRecentSearch,
-  hideSettingsButton = false
+  hideSettingsButton = false,
+  unreadNotices = 0,
+  onOpenNotices
 }) => {
   const [isListening, setIsListening] = useState(false);
   const [hasSpeechSupport, setHasSpeechSupport] = useState(false);
@@ -126,16 +134,27 @@ export const TopBar: React.FC<TopBarProps> = ({
         )}
 
         <div className="flex items-center justify-between gap-3">
-          <h1 className="text-[34px] leading-tight font-bold tracking-tight text-label truncate">{title}</h1>
-          {!hideSettingsButton && (
-            <button
-              onClick={onOpenSettings}
-              aria-label="Abrir ajustes"
-              className="w-10 h-10 shrink-0 rounded-full bg-fill-tertiary text-label flex items-center justify-center active:scale-90 transition-transform"
-            >
-              <Settings className="w-5 h-5" />
-            </button>
-          )}
+          <h1 className="min-w-0 text-[34px] leading-tight font-bold tracking-tight text-label truncate">{title}</h1>
+          <div className="flex shrink-0 items-center gap-2">
+            {onOpenNotices && unreadNotices > 0 && (
+              <button
+                type="button"
+                onClick={onOpenNotices}
+                aria-label={`Avisos, ${unreadNotices} ${unreadNotices === 1 ? 'novo' : 'novos'}`}
+                className={`relative ${TITLE_BUTTON}`}
+              >
+                <Bell className="w-5 h-5" aria-hidden="true" />
+                <span aria-hidden="true" className="absolute -top-1 -right-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-accent px-1 text-[11px] font-semibold text-white">
+                  {unreadNotices > 9 ? '9+' : unreadNotices}
+                </span>
+              </button>
+            )}
+            {!hideSettingsButton && (
+              <button onClick={onOpenSettings} aria-label="Abrir ajustes" className={TITLE_BUTTON}>
+                <Settings className="w-5 h-5" />
+              </button>
+            )}
+          </div>
         </div>
 
         {showSearch && (

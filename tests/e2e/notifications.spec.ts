@@ -63,7 +63,7 @@ test('AVISOS-2 AC2 INV-NOT-01: o sino fica na linha do título, à esquerda da e
   await expect(page.getByRole('heading', { level: 1, name: 'Rádio' })).toBeVisible();
   await expect(bell(page)).toHaveCount(0);
   await nav(page, 'Início').click();
-  await page.getByRole('button', { name: 'Ver tudo' }).first().click();
+  await page.getByRole('button', { name: /^Ver todas as faixas de / }).first().click();
   await expect(page.getByRole('button', { name: 'Início' }).first()).toBeVisible();
   await expect(bell(page)).toHaveCount(0);
 });
