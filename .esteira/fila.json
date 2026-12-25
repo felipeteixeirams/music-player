@@ -660,6 +660,37 @@
    },
    "frente": "Colaborativa",
    "validacao": "pendente"
+  },
+  {
+   "id": "BUSCA-1",
+   "titulo": "Busca enquanto digita, com recentes com foto",
+   "fase": "pronto",
+   "faseDesde": "2026-12-25T19:59",
+   "risco": "alto",
+   "arquivos": [
+    "src/App.tsx",
+    "src/components/TopBar.tsx",
+    "src/components/SearchSuggestions.tsx",
+    "src/utils/recentSearches.ts",
+    "tests/recentSearches.test.ts",
+    "tests/e2e/app.spec.ts",
+    "tests/e2e/historicCompilations.spec.ts",
+    "tests/e2e/improvements.spec.ts",
+    "tests/e2e/layout.spec.ts",
+    "tests/e2e/playlist-suggestions.spec.ts",
+    "tests/e2e/podcasts.spec.ts",
+    "tests/e2e/shared-playlists.spec.ts",
+    "tests/e2e/fixtures.ts",
+    "docs/masters/music-integrations.md",
+    "docs/README.md",
+    "docs/specs/current/search-as-you-type.spec.md"
+   ],
+   "spec": "docs/specs/current/search-as-you-type.spec.md",
+   "dep": null,
+   "obs": "",
+   "resultado": null,
+   "frente": "Catálogo",
+   "validar": true
   }
  ]
 }
