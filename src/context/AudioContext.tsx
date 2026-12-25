@@ -147,6 +147,10 @@ const START_WATCH_MS = 6000;
 const LIVE_WATCH_MS = 15000;
 const TAP_NOTICE = 'O iPhone não deixou a música começar sozinha. Toque em ▶ para ouvir.';
 const BACKGROUND_NOTICE = 'O iPhone pausou a faixa completa ao sair do app. Toque em ▶ para continuar.';
+/** A full track the system paused starts again by itself when the app is back within this time (INV-PLAY-29). */
+const RESUME_WINDOW_MS = 10 * 60 * 1000;
+/** A video that went on for longer than this after the app was left was not stopped by leaving it (INV-PLAY-29). */
+const EXIT_STOP_SECONDS = 3;
 
 const QUOTA_NOTICE = 'Você chegou ao limite de faixas novas de hoje. Tocando a prévia de 30s; as faixas que já ouviu seguem completas.';
 
@@ -291,11 +295,28 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   }, []);
 
   const watchReasonRef = useRef('o toque');
+  /** What the screen says if the watch gives up: a tap is needed, or the system paused the track. */
+  const watchNoticeRef = useRef(TAP_NOTICE);
 
-  const expectPlayback = useCallback((why: string, waitMs = START_WATCH_MS, restartClock = true) => {
+  // What is still open after coming back to the app (INV-PLAY-29): the look at the clock, then the resume attempt
+  const returnCheckRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const resumeRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  /** Drops both: the person acted, the player failed or the app was left again. */
+  const settleReturn = useCallback(() => {
+    if (returnCheckRef.current) clearTimeout(returnCheckRef.current);
+    returnCheckRef.current = null;
+    if (!resumeRef.current) return;
+    clearInterval(resumeRef.current);
+    resumeRef.current = null;
+    setIsBuffering(false);
+  }, []);
+
+  const expectPlayback = useCallback((why: string, waitMs = START_WATCH_MS, restartClock = true, notice = TAP_NOTICE) => {
     clearStartWatch();
     if (restartClock) tapAtRef.current = performance.now();
     watchReasonRef.current = why;
+    watchNoticeRef.current = notice;
     // Waiting for sound: the play button shows it (until `playbackStarted` or the watch gives up)
     setIsBuffering(true);
     startWatchRef.current = setTimeout(() => {
@@ -303,7 +324,7 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       logPlayback(`sem som ${Math.round((performance.now() - tapAtRef.current) / 1000)} s depois de ${why}: o navegador bloqueou o início automático`);
       setIsPlaying(false);
       setIsBuffering(false);
-      setPlaybackStatus((prev) => ({ ...prev, notice: TAP_NOTICE }));
+      setPlaybackStatus((prev) => ({ ...prev, notice }));
     }, waitMs);
   }, [clearStartWatch]);
 
@@ -311,7 +332,7 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const engineReady = useCallback((_durationSeconds?: number) => {
     if (startWatchRef.current) {
       logPlayback(`player do YouTube carregado ${Math.round(performance.now() - tapAtRef.current)} ms depois do toque`);
-      expectPlayback(watchReasonRef.current, START_WATCH_MS, false);
+      expectPlayback(watchReasonRef.current, START_WATCH_MS, false, watchNoticeRef.current);
     }
   }, [expectPlayback]);
 
@@ -583,13 +604,20 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   isPlayingRef.current = isPlaying;
   activeEngineRef.current = activeEngine;
   useEffect(() => clearStartWatch, [clearStartWatch]);
+  // Signed out (or the provider is gone): the hidden player outlives it, so it is told to drop everything (INV-PLAY-29)
+  useEffect(() => () => youtubeEngine.stop(), []);
 
   // Leaving the app: the iPhone stops the hidden YouTube player. Say so, instead of leaving a screen that "plays".
   useEffect(() => {
     let hiddenAt = 0;
     let timeAtHide = 0;
     let wasPlaying = false;
-    let recheck: ReturnType<typeof setTimeout> | null = null;
+    // The full track was sounding when the app was left, and since when it has been away (INV-PLAY-29)
+    let resumable = false;
+    let absentSince = 0;
+    // Which track and video those were: only they may be resumed
+    let leftTrackId = '';
+    let leftVideoId = '';
     const probes: ReturnType<typeof setTimeout>[] = [];
 
     // The state of the audio session as the page sees it (a missing value is also evidence)
@@ -599,13 +627,49 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       return `audioSession ${audioSession ? `${audioSession.type ?? '?'}/${audioSession.state ?? '?'}` : 'indisponível'}; mediaSession ${media}`;
     };
 
+    // The system paused the full track: ask it to go on, and believe only a clock that moves
+    const resumeAfterReturn = (awayMs: number, from: number) => {
+      logPlayback(`retomada automática: tentando (fora ${Math.round(awayMs / 1000)} s, do ponto ${Math.round(from)} s)`);
+      clearStartWatch();
+      setIsBuffering(true);
+      const askedAt = performance.now();
+      let firstPlayingAt: number | null = null;
+      resumeRef.current = setInterval(() => {
+        const progress = youtubeEngine.progress();
+        if (!progress?.playing) firstPlayingAt = null;
+        else if (firstPlayingAt === null) firstPlayingAt = progress.seconds;
+        else if (progress.seconds > firstPlayingAt + 0.5) {
+          settleReturn();
+          logPlayback(`retomada automática: deu certo (${Math.round(performance.now() - askedAt)} ms)`);
+          playbackStarted('retomada automática');
+          return;
+        }
+        if (performance.now() - askedAt < START_WATCH_MS) return;
+        settleReturn();
+        logPlayback(`retomada automática: sem som em ${START_WATCH_MS / 1000} s; mostrando ▶`);
+        setIsPlaying(false);
+        setPlaybackStatus((prev) => ({ ...prev, notice: BACKGROUND_NOTICE }));
+      }, 250);
+      // After the attempt is on record: a "playing" the player reports right away must not count by itself
+      youtubeEngine.resume(from);
+    };
+
     const onChange = () => {
       probes.splice(0).forEach(clearTimeout);
       if (document.visibilityState === 'hidden') {
         logPlayback(`ao sair do app — ${sessionState()}`);
         // If the page keeps running while away these lines appear; a gap means the system froze it
         [1500, 4000].forEach((ms) => probes.push(setTimeout(() => logPlayback(`${ms / 1000} s fora — ${sessionState()}`), ms)));
+        // Left again before the last return was settled: the absence that stopped the track is still the one counted
+        const unsettled = returnCheckRef.current !== null || resumeRef.current !== null;
+        // Out again in the middle of an attempt: the player must not keep insisting while away
+        if (resumeRef.current) youtubeEngine.abandonStart();
+        settleReturn();
         wasPlaying = isPlayingRef.current;
+        resumable = wasPlaying && activeEngineRef.current === 'fallback' && startWatchRef.current === null;
+        if (!unsettled) absentSince = Date.now();
+        leftTrackId = currentTrackRef.current?.id ?? '';
+        leftVideoId = youtubeEngine.loadedVideoId();
         timeAtHide = currentTimeRef.current;
         hiddenAt = Date.now();
         logPlayback(`app em segundo plano (${wasPlaying ? 'tocando' : 'parado'}, motor ${activeEngineRef.current === 'fallback' ? 'YouTube' : 'áudio do navegador'})`);
@@ -613,16 +677,34 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       }
       if (!hiddenAt) return;
       const away = Math.round((Date.now() - hiddenAt) / 1000);
+      const awayMs = Date.now() - absentSince;
       const timeAtShow = currentTimeRef.current;
       hiddenAt = 0;
       if (!wasPlaying) return;
       logPlayback(`ao voltar — ${sessionState()}`);
       logPlayback(`voltou ao app depois de ${away} s; a faixa avançou ${Math.round(timeAtShow - timeAtHide)} s enquanto estava fora`);
       // The player may take a moment to wake up: if the clock is still where it was, it was stopped
-      if (recheck) clearTimeout(recheck);
-      recheck = setTimeout(() => {
+      settleReturn();
+      returnCheckRef.current = setTimeout(() => {
+        returnCheckRef.current = null;
+        // A track still on its way to starting has its own watch: it decides, and nothing old is resumed over it
+        if (startWatchRef.current !== null) return;
         if (isPlayingRef.current && Math.abs(currentTimeRef.current - timeAtShow) < 0.5) {
           logPlayback('a faixa parou enquanto o app estava fora: o sistema pausou o áudio');
+          const sameAsLeft = currentTrackRef.current?.id === leftTrackId && youtubeEngine.loadedVideoId() === leftVideoId;
+          // The end of the list being fetched is also a start on its way
+          if (resumable && sameAsLeft && !autoplayBusyRef.current && activeEngineRef.current === 'fallback') {
+            // The player's own position counts too: the page may have slept while the video went on
+            const playedAway = Math.max(timeAtShow, youtubeEngine.progress()?.seconds ?? 0) - timeAtHide;
+            if (awayMs > RESUME_WINDOW_MS) {
+              logPlayback(`retomada automática: não tentada (fora ${Math.round(awayMs / 1000)} s, mais de 10 minutos)`);
+            } else if (playedAway > EXIT_STOP_SECONDS) {
+              logPlayback(`retomada automática: não tentada (a faixa seguiu tocando ${Math.round(playedAway)} s depois de sair)`);
+            } else {
+              resumeAfterReturn(awayMs, timeAtShow);
+              return;
+            }
+          }
           setIsPlaying(false);
           setPlaybackStatus((prev) => ({ ...prev, notice: BACKGROUND_NOTICE }));
         }
@@ -645,10 +727,10 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       document.removeEventListener('resume', onResume);
       window.removeEventListener('pagehide', onPageHide);
       window.removeEventListener('pageshow', onPageShow);
-      if (recheck) clearTimeout(recheck);
+      settleReturn();
       probes.splice(0).forEach(clearTimeout);
     };
-  }, []);
+  }, [clearStartWatch, playbackStarted, settleReturn]);
 
   // Save liked tracks (with metadata) to localStorage
   useEffect(() => {
@@ -671,6 +753,7 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({ childre
    */
   const loadAndPlayTrack = useCallback(async (track: Track, engineChoice: AudioEngineType, shouldPlay = true, origin: 'tap' | 'queue' = 'tap') => {
     const token = ++loadTokenRef.current;
+    settleReturn();
     if (origin === 'tap') queueSkipsRef.current = { count: 0, quota: false };
     if (shouldPlay) {
       // The track playing until now stops with the tap, not after the search for the next video
@@ -764,7 +847,7 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setPlaybackStatus({ error: 'Esta faixa não tem prévia disponível.' });
     setIsPlaying(false);
     setIsBuffering(false);
-  }, [triggerFallbackEngine, playPreview, skipUnplayableTrack, skipQueueTrackWithoutVideo, storage, expectPlayback]);
+  }, [triggerFallbackEngine, playPreview, skipUnplayableTrack, skipQueueTrackWithoutVideo, storage, expectPlayback, settleReturn]);
 
   // When track finishes (Native audio listener)
   useEffect(() => {
@@ -946,6 +1029,7 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   }, [queue, preferredEngine, loadAndPlayTrack, primeInTap]);
 
   const togglePlayPause = useCallback(() => {
+    settleReturn();
     // `null`: resuming (or starting the first queued track, which `playTrack` primes itself) must not release the frame with the
     // reserve video: the loaded video is the one to resume, and a muted reserve start left it silent and never "started"
     if (!currentTrack || !isPlaying) primeInTap(null);
@@ -988,7 +1072,7 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         });
       }
     }
-  }, [currentTrack, activeEngine, audioStreamUrl, isPlaying, queue, playTrack, clearStartWatch, expectPlayback, primeInTap]);
+  }, [currentTrack, activeEngine, audioStreamUrl, isPlaying, queue, playTrack, clearStartWatch, expectPlayback, primeInTap, settleReturn]);
 
   // Asks the station for another shuffle and adds what was not heard recently; resolves with what was added
   const refillRadio = useCallback(async (): Promise<Track[]> => {
@@ -1263,6 +1347,12 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   /** The track and video that already got their one second chance after a passing player error (code 5). */
   const sameVideoRetryRef = useRef('');
   const handleFallbackError = useCallback((code?: number) => {
+    // Coming back to the app and not settled yet: whatever is tried next still has to end in sound or in ▶ (INV-PLAY-29)
+    const returning = returnCheckRef.current !== null || resumeRef.current !== null;
+    settleReturn();
+    const awaitOutcome = () => {
+      if (returning) expectPlayback('a retomada', START_WATCH_MS, true, BACKGROUND_NOTICE);
+    };
     const track = currentTrackRef.current;
     const versions = versionsRef.current;
     const failure = classifyYouTubeError(code);
@@ -1275,6 +1365,7 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       sameVideoRetryRef.current = `${track.id}:${videoId}`;
       logPlayback('tentando o mesmo vídeo mais uma vez');
       triggerFallbackEngine({ ...track, sources: { ...track.sources, youtubeId: videoId } }, true);
+      awaitOutcome();
       return;
     }
     if (failure.tryOtherVersions && track && knownVersions && versions.index + 1 < versions.ids.length) {
@@ -1284,18 +1375,23 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       versionsRef.current = { ...versions, index };
       logPlayback(`próxima versão (${index + 1} de ${versions.ids.length})`);
       triggerFallbackEngine({ ...track, sources: { ...track.sources, youtubeId: versions.ids[index] } }, true);
+      awaitOutcome();
       return;
     }
     if (failure.denounce && track && videoId) reportBrokenVideo(track, videoId);
     if (track?.sources.previewUrl) {
-      void playPreview(track, true);
+      awaitOutcome();
+      // A refused preview ends like a loaded one: while the outcome is awaited the button must not say "playing"
+      void playPreview(track, true).then(() => {
+        if (startWatchRef.current && watchNoticeRef.current === BACKGROUND_NOTICE) setIsBuffering(true);
+      });
       return;
     }
     if (skipUnplayableTrack()) return;
     setIsPlaying(false);
     setIsBuffering(false);
     setPlaybackStatus({ error: failure.kind === 'not-loaded' ? 'O player do YouTube não carregou. Confira a conexão e toque em reproduzir.' : 'Não foi possível reproduzir esta faixa.' });
-  }, [playPreview, triggerFallbackEngine, skipUnplayableTrack]);
+  }, [playPreview, triggerFallbackEngine, skipUnplayableTrack, settleReturn, expectPlayback]);
 
   // "Outra versão": the next video found for this track (wrapping around), remembered as the user's choice
   const switchVersion = useCallback(() => {
@@ -1451,7 +1547,11 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   // showing it (the full-screen player) render on every tick, and not every list that reads `useAudio()`.
   const playbackTime = useMemo(() => ({ currentTime, duration: shownDuration }), [currentTime, shownDuration]);
 
-  const engineStarted = useCallback(() => playbackStarted('player do YouTube'), [playbackStarted]);
+  const engineStarted = useCallback(() => {
+    // While resuming, "playing" is not proof: the player may be paused again at once. The clock decides (INV-PLAY-29)
+    if (resumeRef.current) return;
+    playbackStarted('player do YouTube');
+  }, [playbackStarted]);
 
   const audioValue = useMemo(
     () => ({
