@@ -25,6 +25,14 @@ Retomar sozinho se a pessoa ficou fora por até 10 minutos. Recusadas: retomar s
 - **AC5** O sistema SHALL registrar no Diagnóstico a tentativa de retomada e o resultado.
 - **AC6** O sistema SHALL manter o comportamento de rádio, podcast e prévia (INV-PLAY-05).
 
+## Decisões complementares (usuário, 2026-12-25)
+
+- **AC7** O sistema SHALL retomar só quando a música parou no momento da saída. IF ela parou depois, já fora do app (pausa da própria pessoa, fone removido), THEN SHALL mostrar o ▶ sem retomar. Separar os dois casos pode não ser possível em toda situação; só o teste no iPhone confirma.
+- **AC8** IF a pessoa sair de novo antes de a retomada se resolver THEN os 10 minutos SHALL contar da primeira saída.
+- **AC9** Uma faixa que ainda carregava ao sair SHALL NOT ser retomada.
+
+O temporizador de sono que não pausa a faixa completa é outro cartão (SONO-1).
+
 ## Na implementação
 
 Criar o invariante no master (o próximo livre é INV-PLAY-29) com o teste que o cita, acrescentar o roteiro de aparelho em `validation-checklist.spec.md` e a linha na matriz como ⬜ até o teste no iPhone.

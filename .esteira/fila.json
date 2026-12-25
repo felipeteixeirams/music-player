@@ -498,6 +498,21 @@
    "obs": "Achado do orquestrador em 2026-12-25 (anterior ao LOGIN-1, não reproduzido aqui): com o envio de e-mail fora do ar, quem tem convite vê erro e quem não tem avança para a tela do código. Falta decidir o comportamento.",
    "resultado": null,
    "frente": "Login"
+  },
+  {
+   "id": "SONO-1",
+   "titulo": "Temporizador de sono não pausa a faixa completa",
+   "fase": "decisao",
+   "faseDesde": "2026-12-25T19:16",
+   "risco": "alto",
+   "arquivos": [
+    "src/context/AudioContext.tsx"
+   ],
+   "spec": null,
+   "dep": null,
+   "obs": "Achado do orquestrador em 2026-12-25 por leitura do código (não reproduzido): o temporizador só pausa o áudio nativo. Falta a spec.",
+   "resultado": null,
+   "frente": "Reprodução"
   }
  ]
 }
