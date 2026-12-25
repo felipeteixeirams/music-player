@@ -165,6 +165,7 @@ Cada invariante tem um id e pelo menos um teste que o cita pelo id (`tests/docs.
 - [Playlists colaborativas (decidida, em implementação)](../specs/current/collaborative-playlists.spec.md): duas pessoas por playlist, convite por busca e lista de pessoas com aceite, bloqueada até haver avisos dentro do app, dona não sai (exclui ou remove a convidada), limite de 10, tabelas separadas das playlists pessoais, interface proposta, decisões das lacunas e critérios de aceite dos cartões COLAB-1 a COLAB-5.
 - [Sino de avisos no Início](../specs/current/notifications-bell.spec.md) (AVISOS-2, implementado em 2026-12-25, a conferir no aparelho): o sino substitui a faixa de aviso do Início.
 - [Confirmação ao salvar o perfil](../specs/current/profile-saved-feedback.spec.md) (PERFIL-1, decidido em 2026-12-25, não implementado).
+- [Convite pendente aparece uma vez nos Avisos](../specs/current/invite-shown-once.spec.md) (AVISOS-3, decidido em 2026-12-25, não implementado).
 - [Aviso do login com o servidor fora do ar](../specs/current/login-server-errors.spec.md) (LOGIN-1, implementado em 2026-12-25, a conferir no aparelho).
 - [Conserto da caixa de avisos](../specs/current/notifications-fix.spec.md) (AVISOS-1, consertado em 2026-12-24): o cliente lia a tabela errada desde `e17c32b`.
 - [Matriz de compatibilidade](../specs/current/compatibility-matrix.spec.md) (login e sincronização por ambiente)

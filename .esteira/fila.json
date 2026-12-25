@@ -615,6 +615,28 @@
    "obs": "Prioridade baixa. Achado do orquestrador em 2026-12-25 (anterior ao RETOMA-1, não reproduzido aqui). Falta a spec.",
    "resultado": null,
    "frente": "Reprodução"
+  },
+  {
+   "id": "AVISOS-3",
+   "titulo": "Convite pendente aparece duas vezes nos Avisos (CI vermelho)",
+   "fase": "pronto",
+   "faseDesde": "2026-12-25T19:55",
+   "risco": "normal",
+   "arquivos": [
+    "src/components/NotificationsScreen.tsx",
+    "src/utils/notifications.ts",
+    "tests/notifications.test.ts",
+    "tests/e2e/shared-playlists.spec.ts",
+    "tests/e2e/supabaseMock.ts",
+    "docs/masters/accounts-and-data.md",
+    "docs/README.md",
+    "docs/specs/current/invite-shown-once.spec.md"
+   ],
+   "spec": "docs/specs/current/invite-shown-once.spec.md",
+   "dep": null,
+   "obs": "",
+   "resultado": null,
+   "frente": "Colaborativa"
   }
  ]
 }
