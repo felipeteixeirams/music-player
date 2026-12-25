@@ -1,6 +1,6 @@
 # Aviso do login quando o servidor está fora do ar (LOGIN-1)
 
-Status: **decidido em 2026-12-25, não implementado.**
+Status: **decidido e implementado em 2026-12-25; a conferir no aparelho.**
 
 Do master [Contas e dados](../../masters/accounts-and-data.md).
 
@@ -10,7 +10,7 @@ iPhone, 2026-12-25 14:35 (horário do usuário, 18:35 UTC): ao pedir o código a
 
 A hora coincide com uma publicação na Vercel, mas o pedido do código vai do aparelho direto ao Supabase e a Vercel só troca a versão quando a nova está pronta. A causa não foi confirmada (os logs de autenticação do Supabase não foram consultados).
 
-Hoje `describeAuthError` (`src/utils/authClient.ts`) trata todo erro 5xx como falha no envio do e-mail.
+Antes deste cartão, `describeAuthError` (`src/utils/authClient.ts`) tratava todo erro 5xx como falha no envio do e-mail.
 
 ## Decisão (usuário, 2026-12-25)
 

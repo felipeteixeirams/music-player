@@ -13,6 +13,7 @@ Descreve como o app separa o contexto de cada pessoa (login, favoritos, playlist
 - Histórico de reprodução por conta, com tela "Reproduzidas recentemente" na Biblioteca: implementado em 2026-10-26 (etapa 4). As quatro etapas planejadas estão concluídas.
 - Rastreabilidade dos logs (`rid`, `sid`, `uid`) e relatório de erros do app (`POST /api/report`): implementada em 2026-10-28 (PR #75); falta validar nos logs da Vercel (T20).
 - Tela de login sem WebGL no Android (`INV-AUTH-05`, PR #76): implementada em 2026-10-28; a causa da tela preta no Redmi é hipótese e falta o retorno da pessoa.
+- Aviso do login separa servidor indisponível de falha no envio do e-mail (LOGIN-1): implementado em 2026-12-25, coberto por testes unitários; não conferido no iPhone nem com o Supabase real.
 - Playlists compartilhadas, só o banco (`supabase/migrations/0008_shared_playlists.sql`, COLAB-1): implementado em 2026-12-24, validado com PGlite; as migrações 0007 a 0009 já estão aplicadas no Supabase.
 - Playlists colaborativas, convidar, aceitar e recusar (COLAB-3): interface implementada no branch `feat/COLAB-3`, testada no Chromium com o Supabase de mentira; remover, sair e excluir vieram no COLAB-5 (abaixo).
 - Playlists colaborativas, editar a duas (COLAB-4): implementado no branch `feat/COLAB-4`, testado no Chromium com o Supabase de mentira (não com o banco real nem no iPhone); sem SQL novo.
@@ -77,7 +78,7 @@ Variável nova no código: declare-a em `.env.example` e em `DOCUMENTED_VARS` de
 - O servidor registra o motivo de cada recusa de login, sem token nem chave: `[Auth] 401 no_token GET /api/feed`, `[Auth] 401 invalid_session (HTTP 403 session_not_found...)`, `[Auth] 503 server_key_rejected (...)`, `[Auth] 503 login_not_configured (falta: ...)`, `[Auth] 503 auth_unavailable (...)`. Na primeira chamada de cada instância ele descreve a configuração: o projeto (host) e os **nomes** das variáveis em uso, nunca os valores. As respostas levam `code` com o mesmo motivo (campo a mais, compatível com clientes antigos).
 - 401 quer dizer "entre de novo"; 503 quer dizer "o servidor não sabe": uma chave pública errada no servidor, ou o Supabase fora do ar, vira 503 e **não** desloga ninguém (antes, a chave errada derrubava todos os usuários em laço). Quando o app encerra a sessão, a tela de login diz o motivo ("Sua sessão terminou ou o acesso foi retirado").
 - `/api/health` informa `login` (o servidor tem as variáveis do Supabase) e `cache` (tem a chave de serviço do cache e da cota); é o primeiro lugar a olhar depois de mudar variáveis na Vercel.
-- No pedido de código, o console do navegador (inspetor do Safari) registra `[Login] pedido de código recusado: status=… code=…`, sem e-mail nem código, e a tela distingue: sem conexão, e-mail inválido, o servidor não conseguiu enviar o e-mail (SMTP errado ou recusado pelo provedor), os três limites de envio e código incorreto ou expirado.
+- No pedido de código, o console do navegador (inspetor do Safari) registra `[Login] pedido de código recusado: status=… code=…`, sem e-mail nem código, e a tela distingue: sem conexão, e-mail inválido, o servidor não conseguiu enviar o e-mail (SMTP errado ou recusado pelo provedor), o servidor indisponível (qualquer outro erro 5xx, também na confirmação do código; [LOGIN-1](../specs/current/login-server-errors.spec.md)), os três limites de envio e código incorreto ou expirado.
 
 ## Rastreabilidade dos logs (2026-10-28)
 
@@ -163,6 +164,6 @@ Cada invariante tem um id e pelo menos um teste que o cita pelo id (`tests/docs.
 - [Esquema, RLS e cota por usuário](../specs/current/user-data-schema.spec.md)
 - [Playlists colaborativas (decidida, em implementação)](../specs/current/collaborative-playlists.spec.md): duas pessoas por playlist, convite por busca e lista de pessoas com aceite, bloqueada até haver avisos dentro do app, dona não sai (exclui ou remove a convidada), limite de 10, tabelas separadas das playlists pessoais, interface proposta, decisões das lacunas e critérios de aceite dos cartões COLAB-1 a COLAB-5.
 - [Sino de avisos no Início](../specs/current/notifications-bell.spec.md) (AVISOS-2, implementado em 2026-12-25, a conferir no aparelho): o sino substitui a faixa de aviso do Início.
-- [Aviso do login com o servidor fora do ar](../specs/current/login-server-errors.spec.md) (LOGIN-1, decidido em 2026-12-25, não implementado).
+- [Aviso do login com o servidor fora do ar](../specs/current/login-server-errors.spec.md) (LOGIN-1, implementado em 2026-12-25, a conferir no aparelho).
 - [Conserto da caixa de avisos](../specs/current/notifications-fix.spec.md) (AVISOS-1, consertado em 2026-12-24): o cliente lia a tabela errada desde `e17c32b`.
 - [Matriz de compatibilidade](../specs/current/compatibility-matrix.spec.md) (login e sincronização por ambiente)

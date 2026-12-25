@@ -104,7 +104,8 @@ export function describeAuthError(error: { name?: string; message?: string; stat
     return 'Muitas tentativas. Aguarde alguns minutos e tente de novo.';
   }
   // The library calls both "no answer" (status 0) and a server error (5xx) "retryable fetch": the status tells them apart
-  const serverError = text.includes('unexpected_failure') || text.includes('sending') || (error.status !== undefined && error.status >= 500);
+  const mailFailed = text.includes('unexpected_failure') || text.includes('sending');
+  const serverError = mailFailed || (error.status !== undefined && error.status >= 500);
   if (!serverError && (error.name === 'AuthRetryableFetchError' || error.status === 0 || text.includes('failed to fetch') || text.includes('network'))) {
     return 'Sem conexão. Verifique a internet.';
   }
@@ -112,9 +113,10 @@ export function describeAuthError(error: { name?: string; message?: string; stat
     return 'Confira o e-mail digitado.';
   }
   // The server could not send the mail (the SMTP settings are wrong or the provider refused)
-  if (serverError) {
+  if (mailFailed) {
     return 'O servidor não conseguiu enviar o e-mail agora. Tente de novo em instantes ou avise quem te convidou.';
   }
+  if (serverError) return 'O servidor está indisponível no momento. Tente de novo em um minuto.';
   if (text.includes('expired') || text.includes('invalid')) return 'Código incorreto ou expirado.';
   return 'Não foi possível entrar agora. Tente de novo.';
 }
