@@ -513,6 +513,27 @@
    "obs": "Achado do orquestrador em 2026-12-25 por leitura do código (não reproduzido): o temporizador só pausa o áudio nativo. Falta a spec.",
    "resultado": null,
    "frente": "Reprodução"
+  },
+  {
+   "id": "ARTISTA-1",
+   "titulo": "Paginar as mais tocadas na página do artista",
+   "fase": "pronto",
+   "faseDesde": "2026-12-25T19:33",
+   "risco": "alto",
+   "arquivos": [
+    "src/components/ArtistScreen.tsx",
+    "tests/e2e/app.spec.ts",
+    "tests/e2e/fixtures.ts",
+    "docs/masters/music-integrations.md",
+    "docs/README.md",
+    "docs/specs/current/artist-top-tracks-paging.spec.md"
+   ],
+   "spec": "docs/specs/current/artist-top-tracks-paging.spec.md",
+   "dep": null,
+   "obs": "",
+   "resultado": null,
+   "frente": "Catálogo",
+   "validar": true
   }
  ]
 }
