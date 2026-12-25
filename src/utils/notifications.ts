@@ -2,7 +2,7 @@
 export interface AppNotification {
   id: string;
   kind: string;
-  payload: { title?: string; body?: string };
+  payload: { title?: string; body?: string; playlistId?: string };
   createdAt: string;
   readAt: string | null;
 }
@@ -10,6 +10,15 @@ export interface AppNotification {
 /** Notices in the box that the person has not read yet. */
 export function countUnread(notices: AppNotification[]): number {
   return notices.reduce((total, notice) => total + (notice.readAt === null ? 1 : 0), 0);
+}
+
+/**
+ * The notices for the list (INV-NOT-04): an invite whose card is on the screen is not said twice. Only the newest invite
+ * notice of that playlist is the card's one (the box comes newest first); older ones belong to invites already settled.
+ */
+export function visibleNotices(notices: AppNotification[], cardPlaylistIds: string[]): AppNotification[] {
+  const toHide = new Set(cardPlaylistIds);
+  return notices.filter((notice) => !(notice.kind === 'colab_invite' && notice.payload.playlistId && toHide.delete(notice.payload.playlistId)));
 }
 
 /** The title to show: the server's text, or a plain label when a notice came without one. */

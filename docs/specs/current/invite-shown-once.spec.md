@@ -1,6 +1,6 @@
 # Convite pendente aparece uma vez nos Avisos (AVISOS-3)
 
-Status: **decidido em 2026-12-25, não implementado.** Prioridade: antes dos demais (CI da `main` vermelho).
+Status: **implementado em 2026-12-25** (testes em `tests/notifications.test.ts` e `tests/e2e/shared-playlists.spec.ts`, invariante INV-NOT-04); falta conferir no iPhone.
 
 Do master [Contas e dados](../../masters/accounts-and-data.md).
 
