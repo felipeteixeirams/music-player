@@ -406,11 +406,13 @@
     "tests/authClient.test.ts",
     "docs/masters/accounts-and-data.md",
     "docs/README.md",
-    "docs/specs/current/login-server-errors.spec.md"
+    "docs/specs/current/login-server-errors.spec.md",
+    "tests/e2e/login.spec.ts",
+    "tests/e2e/supabaseMock.ts"
    ],
    "spec": "docs/specs/current/login-server-errors.spec.md",
    "dep": null,
-   "obs": "",
+   "obs": "2026-12-25: usuário liberou o teste de ponta a ponta exigido na revisão (login.spec.ts e, se preciso, supabaseMock.ts). Código já feito em feat/LOGIN-1 (b86be94, local no orquestrador).",
    "resultado": null,
    "frente": "Login"
   },
@@ -481,6 +483,21 @@
    "resultado": null,
    "frente": "Perfil",
    "validar": true
+  },
+  {
+   "id": "LOGIN-2",
+   "titulo": "Falha no envio do e-mail revela quem tem convite (INV-AUTH-04)",
+   "fase": "decisao",
+   "faseDesde": "2026-12-25T19:04",
+   "risco": "alto",
+   "arquivos": [
+    "src/utils/authClient.ts"
+   ],
+   "spec": null,
+   "dep": null,
+   "obs": "Achado do orquestrador em 2026-12-25 (anterior ao LOGIN-1, não reproduzido aqui): com o envio de e-mail fora do ar, quem tem convite vê erro e quem não tem avança para a tela do código. Falta decidir o comportamento.",
+   "resultado": null,
+   "frente": "Login"
   }
  ]
 }
