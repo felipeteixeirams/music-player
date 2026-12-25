@@ -46,6 +46,18 @@ async function openPlaylist(page: Page, name = 'Treino') {
   await page.getByRole('button', { name: new RegExp(`^${name}`) }).click();
 }
 
+/** LAYOUT-3: what used to be a button on the screen is an entry of the "⋯" of the playlist, or of the track. */
+const options = (page: Page) => page.getByRole('button', { name: 'Opções da playlist' });
+const menu = (page: Page) => page.getByRole('dialog', { name: 'Opções da playlist' });
+async function choose(page: Page, action: string) {
+  await options(page).click();
+  await menu(page).getByRole('button', { name: action, exact: true }).click();
+}
+async function removeFromPlaylist(page: Page, title: string) {
+  await page.getByRole('button', { name: `Mais ações de ${title}`, exact: true }).click();
+  await page.getByRole('dialog', { name: `Ações de ${title}` }).getByRole('button', { name: 'Remover da playlist' }).click();
+}
+
 const sheetOf = (page: Page) => page.getByRole('dialog', { name: 'Convidar para colaborar' });
 
 async function invite(page: Page, guest: string) {
@@ -125,7 +137,7 @@ test('COLAB-3 AC4 AC8: convidar mostra "aguardando", move a playlist sem perder 
   await expect.poll(async () => (await state(request, user)).playlists.length).toBe(0);
   expect((await state(request, user)).shared).toEqual([{ id, status: 'pending', guest_id: guest.id, tracks: ['deezer-1', 'deezer-2'] }]);
 
-  await page.getByRole('button', { name: 'Cancelar convite' }).click();
+  await choose(page, 'Cancelar convite');
   await expect(page.getByText(/aguardando/)).toHaveCount(0);
   await expect(page.getByText('Segunda Faixa')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Colaborar' })).toBeVisible();
@@ -441,7 +453,7 @@ test('COLAB-3 AC8 INV-COLAB-08 N-3: a faixa tirada no aparelho e ainda não envi
   await page.waitForTimeout(1500);
   // The removal cannot reach the account
   await page.route('**/rest/v1/playlist_tracks?*', (route) => (route.request().method() === 'DELETE' ? route.abort() : route.fallback()));
-  await page.getByRole('button', { name: /^Remover Primeira Faixa/ }).click();
+  await removeFromPlaylist(page, 'Primeira Faixa');
   await expect(page.getByText('Primeira Faixa')).toHaveCount(0);
   await invite(page, `Ana ${stamp}`);
   await expect(page.getByText(/aguardando/)).toBeVisible();
@@ -457,7 +469,8 @@ test('COLAB-3: sem a migração no banco, a opção de colaborar some e a playli
   );
   await page.goto('/');
   await openPlaylist(page);
-  await expect(page.getByRole('button', { name: 'Renomear playlist' })).toBeVisible();
+  await options(page).click();
+  await expect(menu(page).getByRole('button', { name: 'Renomear playlist' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Colaborar' })).toHaveCount(0);
 });
 
@@ -506,7 +519,7 @@ test('COLAB-4 AC1 AC2 AC4 INV-COLAB-04: as duas adicionam, movem e removem, veem
   await openPlaylist(page);
   await expect(titles(page)).toHaveText(['Primeira Faixa', 'Segunda Faixa', 'Rock Um']);
   await expect(page.getByText('Adicionada por Ana Convidada')).toBeVisible();
-  await page.getByRole('button', { name: 'Reordenar' }).click();
+  await choose(page, 'Reordenar');
   await page.getByRole('button', { name: 'Mover Rock Um para cima' }).click();
   await page.getByRole('button', { name: 'Mover Rock Um para cima' }).click();
   await page.getByRole('button', { name: 'Concluir' }).click();
@@ -515,7 +528,7 @@ test('COLAB-4 AC1 AC2 AC4 INV-COLAB-04: as duas adicionam, movem e removem, veem
   // The guest comes back to the app and sees the new order; her removal reaches the owner
   await wake(other.page);
   await expect(titles(other.page)).toHaveText(['Rock Um', 'Primeira Faixa', 'Segunda Faixa']);
-  await other.page.getByRole('button', { name: 'Remover Primeira Faixa da playlist', exact: true }).click();
+  await removeFromPlaylist(other.page, 'Primeira Faixa');
   await expect(titles(other.page)).toHaveText(['Rock Um', 'Segunda Faixa']);
   await expect.poll(() => sharedIds(request, owner), { timeout: 15_000 }).toEqual(['deezer-11', 'deezer-2']);
   await wake(page);
@@ -527,7 +540,7 @@ test('COLAB-4 AC2: remover oferece "Desfazer", que devolve a faixa no lugar e co
   const { guest, owner } = await couple(request);
   await open(page, guest);
   await openPlaylist(page);
-  await page.getByRole('button', { name: 'Remover Primeira Faixa da playlist', exact: true }).click();
+  await removeFromPlaylist(page, 'Primeira Faixa');
   await expect(titles(page)).toHaveText(['Segunda Faixa']);
   await page.getByRole('button', { name: 'Desfazer' }).click();
   await expect(titles(page)).toHaveText(['Primeira Faixa', 'Segunda Faixa']);
@@ -584,10 +597,10 @@ for (const status of ['pending', 'solo'] as const) {
     await open(page, owner);
     await addRock(page, /Treino/);
     await openPlaylist(page);
-    await page.getByRole('button', { name: 'Reordenar' }).click();
+    await choose(page, 'Reordenar');
     await page.getByRole('button', { name: 'Mover Rock Um para cima' }).click();
     await page.getByRole('button', { name: 'Concluir' }).click();
-    await page.getByRole('button', { name: 'Remover Primeira Faixa da playlist', exact: true }).click();
+    await removeFromPlaylist(page, 'Primeira Faixa');
     await expect.poll(() => sharedIds(request, owner), { timeout: 15_000 }).toEqual(['deezer-11', 'deezer-2']);
   });
 }
@@ -597,7 +610,7 @@ test('COLAB-4 AC5: a playlist pessoal segue como antes, sem "adicionada por" e s
   await open(page, user);
   await addRock(page, /Treino/);
   await openPlaylist(page);
-  await page.getByRole('button', { name: 'Remover Primeira Faixa da playlist', exact: true }).click();
+  await removeFromPlaylist(page, 'Primeira Faixa');
   await expect(titles(page).first()).toHaveText('Segunda Faixa');
   await expect(page.getByText(/Adicionad. por/)).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Desfazer' })).toHaveCount(0);
@@ -614,7 +627,7 @@ test('COLAB-4 AC7 INV-COLAB-08: remoção sem rede numa playlist já movida sai 
   await expect(other.page.getByText('Segunda Faixa')).toBeVisible();
   await other.page.waitForTimeout(1500);
   await other.page.route('**/rest/v1/**', (route) => route.abort());
-  await other.page.getByRole('button', { name: 'Remover Primeira Faixa da playlist', exact: true }).click();
+  await removeFromPlaylist(other.page, 'Primeira Faixa');
 
   await open(page, user);
   await openPlaylist(page);
@@ -741,8 +754,6 @@ test('COLAB-4 AC7 INV-COLAB-08 R-2: convite gravado com a resposta perdida e sem
 
 // ------------------------------------------------------- COLAB-5: remover, sair, excluir
 
-const options = (page: Page) => page.getByRole('button', { name: 'Opções da playlist' });
-const menu = (page: Page) => page.getByRole('dialog', { name: 'Opções da playlist' });
 const confirm = (page: Page) => page.getByRole('alertdialog');
 
 test('COLAB-5 AC1 AC3 INV-COLAB-10: a dona remove a convidada, com confirmação, e fica com as faixas; ela não vê "Sair"', async ({ page, browser, request }) => {
@@ -803,7 +814,7 @@ test('COLAB-5 AC1 AC3 INV-COLAB-10: a dona renomeia a compartilhada e, com o con
   const { owner } = await couple(request, 'pending');
   await open(page, owner);
   await openPlaylist(page);
-  await page.getByRole('button', { name: 'Renomear playlist' }).click();
+  await choose(page, 'Renomear playlist');
   await page.getByRole('textbox', { name: 'Nome da playlist' }).fill('Corrida');
   await page.getByRole('button', { name: 'Salvar' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Corrida' })).toBeVisible();
@@ -813,7 +824,7 @@ test('COLAB-5 AC1 AC3 INV-COLAB-10: a dona renomeia a compartilhada e, com o con
     .poll(async () => (await (await request.get(`${MOCK_URL}/rest/v1/shared_playlists?owner_id=eq.${owner.id}`, { headers })).json()) as { name: string }[])
     .toMatchObject([{ name: 'Corrida' }]);
 
-  await page.getByRole('button', { name: 'Excluir playlist' }).click();
+  await choose(page, 'Excluir playlist');
   await expect(confirm(page)).toContainText('o convite a Ana Convidada deixa de valer');
   await confirm(page).getByRole('button', { name: 'Excluir', exact: true }).click();
   await expect.poll(async () => (await state(request, owner)).shared).toEqual([]);
@@ -832,6 +843,9 @@ test('COLAB-5 AC2 AC3 INV-COLAB-10: a convidada sai, perde o acesso, e o que ela
   await openPlaylist(page);
   await expect(page.getByRole('button', { name: 'Renomear playlist' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Excluir playlist' })).toHaveCount(0);
+  await options(page).click();
+  await expect(menu(page).getByRole('button', { name: /Renomear|Excluir/ })).toHaveCount(0);
+  await menu(page).getByRole('button', { name: 'Cancelar' }).click();
 
   const leave = async () => {
     await options(page).click();
@@ -865,4 +879,159 @@ test('COLAB-5 AC1 INV-COLAB-10: sem rede excluir avisa e não fica para depois',
   await page.context().setOffline(false);
   await page.waitForTimeout(1500);
   expect((await state(request, owner)).shared).toHaveLength(1);
+});
+
+// ------------------------------------------------------- LAYOUT-3: topo e linhas da playlist
+
+const main = (page: Page) => page.locator('main');
+const actionRow = (page: Page) => page.getByRole('group', { name: 'Ações da playlist' });
+
+test('LAYOUT-3 AC1: sob o nome ficam a foto do perfil e o ➕ "Colaborar", só para quem pode colaborar; "com Fulano" continua', async ({ page, browser, request }) => {
+  const { user } = await ownerWithPlaylist(request);
+  const stamp = user.id.slice(0, 6);
+  await person(request, `Ana ${stamp}`);
+  await open(page, user);
+  await openPlaylist(page);
+  await expect(main(page).getByRole('img', { name: 'Sua foto' })).toHaveAttribute('src', PHOTO);
+  await expect(page.getByRole('button', { name: 'Colaborar' })).toBeVisible();
+  await invite(page, `Ana ${stamp}`);
+  await expect(page.getByText(`Convite enviado a Ana ${stamp} · aguardando`)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Colaborar' })).toHaveCount(0);
+
+  // A guest without a photo: the icon, the name of the other person, and no ➕
+  const { guest } = await couple(request);
+  await seed(request, { profiles: [{ user_id: guest.id, display_name: 'Ana Convidada', code: '4821', photo: null }] });
+  const other = await device(browser, guest);
+  await openPlaylist(other.page);
+  await expect(main(other.page).getByRole('img', { name: 'Sem foto' })).toBeVisible();
+  await expect(other.page.getByText('com Dona Bia')).toBeVisible();
+  await expect(other.page.getByRole('button', { name: 'Colaborar' })).toHaveCount(0);
+  await other.context.close();
+});
+
+test('LAYOUT-3 AC2: a linha de ações tem só o ⋯, o aleatório e o ▶; sem faixas os dois ficam desabilitados', async ({ page, browser, request }) => {
+  const { user } = await ownerWithPlaylist(request);
+  await seed(request, { personal: { userId: user.id, id: crypto.randomUUID(), name: 'Vazia', tracks: [] } });
+  await open(page, user);
+  const check = async (page: Page, disabled: boolean) => {
+    const buttons = actionRow(page).getByRole('button');
+    await expect(buttons).toHaveCount(3);
+    for (const [index, name] of ['Opções da playlist', 'Aleatório', 'Tocar'].entries()) {
+      await expect(buttons.nth(index)).toHaveAccessibleName(name);
+    }
+    for (const name of ['Aleatório', 'Tocar']) {
+      await expect(actionRow(page).getByRole('button', { name, exact: true })).toBeEnabled({ enabled: !disabled });
+    }
+    const [left, right] = [(await buttons.nth(0).boundingBox())!, (await buttons.nth(1).boundingBox())!];
+    expect(right.x - (left.x + left.width)).toBeGreaterThan(100);
+  };
+  await openPlaylist(page);
+  await check(page, false);
+  await nav(page, 'Início').click();
+  await openPlaylists(page);
+  await page.getByRole('button', { name: /^Vazia/ }).click();
+  await check(page, true);
+
+  const { owner } = await couple(request);
+  const other = await device(browser, owner);
+  await openPlaylist(other.page);
+  await expect(other.page.getByText('com Ana Convidada')).toBeVisible();
+  await check(other.page, false);
+  await other.context.close();
+});
+
+test('LAYOUT-3 AC3: o ⋯ reúne as ações que cada playlist já oferecia a cada pessoa, e nenhuma outra', async ({ page, browser, request }) => {
+  const entries = async (target: Page, expected: string[]) => {
+    await options(target).click();
+    await expect(menu(target).getByRole('button')).toHaveText([...expected, 'Cancelar']);
+    await menu(target).getByRole('button', { name: 'Cancelar', exact: true }).click();
+    await expect(menu(target)).toHaveCount(0);
+  };
+  const { user } = await ownerWithPlaylist(request);
+  await open(page, user);
+  await openPlaylist(page);
+  await entries(page, ['Reordenar', 'Ordenar por título', 'Ordenar por artista', 'Renomear playlist', 'Colaborar', 'Apagar playlist']);
+  // The delete keeps its confirmation, and the entry "Colaborar" opens the same sheet
+  await choose(page, 'Apagar playlist');
+  await expect(page.getByRole('alertdialog', { name: 'Apagar playlist?' })).toBeVisible();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Cancelar' }).click();
+  await choose(page, 'Colaborar');
+  await expect(sheetOf(page)).toBeVisible();
+
+  const cases = [
+    ['pending', ['Reordenar', 'Renomear playlist', 'Cancelar convite', 'Excluir playlist']],
+    ['solo', ['Reordenar', 'Renomear playlist', 'Colaborar', 'Excluir playlist']],
+    ['active', ['Reordenar', 'Renomear playlist', 'Remover Ana Convidada', 'Excluir playlist']]
+  ] as const;
+  for (const [status, expected] of cases) {
+    const { owner, guest } = await couple(request, status);
+    if (status === 'solo') {
+      await request.patch(`${MOCK_URL}/rest/v1/shared_playlists?owner_id=eq.${owner.id}`, {
+        headers: { Authorization: `Bearer ${owner.session.access_token}` },
+        data: { name: 'Treino' }
+      });
+    }
+    const device_ = await device(browser, owner);
+    await openPlaylist(device_.page);
+    await entries(device_.page, [...expected]);
+    await device_.context.close();
+    if (status === 'active') {
+      const other = await device(browser, guest);
+      await openPlaylist(other.page);
+      await entries(other.page, ['Reordenar', 'Sair da playlist']);
+      await other.context.close();
+    }
+  }
+});
+
+test('LAYOUT-3 AC4: reordenando, "Concluir" fica à vista sem abrir o menu', async ({ page, browser, request }) => {
+  const reorder = async (page: Page) => {
+    await openPlaylist(page);
+    await expect(page.getByRole('button', { name: 'Concluir' })).toHaveCount(0);
+    await choose(page, 'Reordenar');
+    await expect(menu(page)).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Concluir', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Concluir', exact: true }).click();
+    await expect(page.getByRole('list', { name: 'Reordenar faixas da playlist' })).toHaveCount(0);
+  };
+  const { user } = await ownerWithPlaylist(request);
+  await open(page, user);
+  await reorder(page);
+  const { owner } = await couple(request);
+  const other = await device(browser, owner);
+  await reorder(other.page);
+  await other.context.close();
+});
+
+test('LAYOUT-3 AC5: na playlist a faixa só tem o ⋯, que favorita e remove', async ({ page, browser, request }) => {
+  const run = async (page: Page) => {
+    const rows = page.locator('main [role=button]');
+    const sheet = page.getByRole('dialog', { name: 'Ações de Primeira Faixa' });
+    const more = page.getByRole('button', { name: 'Mais ações de Primeira Faixa', exact: true });
+    await openPlaylist(page);
+    await expect(rows).toHaveCount(2);
+    await expect(rows.first().locator('button')).toHaveCount(1);
+    await more.click();
+    for (const name of ['Tocar a seguir', 'Adicionar à fila', 'Favoritar', 'Remover da playlist']) {
+      await expect(sheet.getByRole('button', { name, exact: true })).toBeVisible();
+    }
+    await sheet.getByRole('button', { name: 'Favoritar', exact: true }).click();
+    await expect(sheet).toHaveCount(0);
+    await more.click();
+    await sheet.getByRole('button', { name: 'Remover dos favoritos', exact: true }).click();
+    await more.click();
+    await expect(sheet.getByRole('button', { name: 'Favoritar', exact: true })).toBeVisible();
+    await sheet.getByRole('button', { name: 'Remover da playlist' }).click();
+    await expect(sheet).toHaveCount(0);
+    await expect(titles(page)).toHaveText(['Segunda Faixa']);
+  };
+  const { user } = await ownerWithPlaylist(request);
+  await open(page, user);
+  await run(page);
+  const { owner } = await couple(request);
+  const other = await device(browser, owner);
+  await run(other.page);
+  await other.page.getByRole('button', { name: 'Desfazer' }).click();
+  await expect(titles(other.page)).toHaveText(['Primeira Faixa', 'Segunda Faixa']);
+  await other.context.close();
 });
