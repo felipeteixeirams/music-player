@@ -418,8 +418,8 @@
   {
    "id": "RETOMA-1",
    "titulo": "Retomar a faixa sozinho ao voltar ao app (até 10 min)",
-   "fase": "pronto",
-   "faseDesde": "2026-12-25T18:44",
+   "fase": "implementando",
+   "faseDesde": "2026-12-25T18:49",
    "risco": "alto",
    "arquivos": [
     "src/context/AudioContext.tsx",
