@@ -142,7 +142,7 @@ test('COLAB-3 AC5 AC6: a convidada vê quem, o nome e as faixas nos Avisos; ao a
   await expect(page.getByText(/aguardando/)).toBeVisible();
 
   const other = await device(browser, guest);
-  await other.page.getByRole('button', { name: 'Você tem 1 aviso novo' }).click();
+  await other.page.getByRole('button', { name: 'Avisos, 1 novo' }).click();
   await expect(other.page.getByText('Bruno convidou você para "Treino" (2 faixas).')).toBeVisible();
   await expect(other.page.getByRole('button', { name: 'Recusar' })).toBeVisible();
   await other.page.getByRole('button', { name: 'Aceitar' }).click();
@@ -173,7 +173,7 @@ test('COLAB-3 AC5 AC6: ao recusar, a playlist volta a ser só da dona, com as fa
   await expect(page.getByText(/aguardando/)).toBeVisible();
 
   const other = await device(browser, guest);
-  await other.page.getByRole('button', { name: 'Você tem 1 aviso novo' }).click();
+  await other.page.getByRole('button', { name: 'Avisos, 1 novo' }).click();
   await other.page.getByRole('button', { name: 'Recusar' }).click();
   await expect(other.page.getByRole('button', { name: 'Recusar' })).toHaveCount(0);
   await nav(other.page, 'Início').click();
