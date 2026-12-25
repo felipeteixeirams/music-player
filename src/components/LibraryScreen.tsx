@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Bell, BarChart3, ChevronDown, ChevronRight, ChevronUp, Clock, Disc3, Download, ListMusic, Mic2, MoreHorizontal, Music2, Pencil, Play, Plus, Podcast, Shuffle, Sparkles, Trash2, Users } from 'lucide-react';
+import { Bell, BarChart3, ChevronDown, ChevronRight, ChevronUp, Clock, Disc3, Download, ListMusic, Mic2, MoreHorizontal, Music2, Play, Plus, Podcast, Shuffle, Sparkles, Trash2, Users } from 'lucide-react';
 import type { Track } from '../types/music';
 import { groupByAlbum, groupByArtist, tracksOf, type LibraryGroup, type LibraryView } from '../utils/library';
 import { TrackList } from './TrackList';
@@ -16,6 +16,10 @@ import { InviteSheet } from './InviteSheet';
 import { adderGroups, linkConfirmation, partnerLabel, type LinkAction, type SharedPlaylist } from '../utils/sharedPlaylists';
 import { useNotifications } from '../context/NotificationsContext';
 import { PlaylistSuggestions } from './PlaylistSuggestions';
+import { ProfilePicture } from './ProfileSheet';
+import { getSession } from '../utils/authClient';
+import { readSupabaseConfig } from '../utils/supabaseConfig';
+import { fetchProfile } from '../utils/profileRemote';
 
 interface LibraryScreenProps {
   view: LibraryView | null;
@@ -110,32 +114,135 @@ const ReorderList: React.FC<{ tracks: Track[]; onMove: (from: number, to: number
   </div>
 );
 
-/** The "⋯" of a shared list: what ends the link between the two, in a bottom sheet. */
-const OptionsSheet: React.FC<{ options: { label: string; onClick: () => void }[]; onClose: () => void }> = ({ options, onClose }) => (
+interface PlaylistOption {
+  label: string;
+  onClick: () => void;
+  /** Takes something away (delete, remove, leave): shown in red. */
+  danger?: boolean;
+}
+
+/** The "⋯" of a playlist: everything this person can do with it, in a bottom sheet (LAYOUT-3). */
+const OptionsSheet: React.FC<{ options: PlaylistOption[]; onClose: () => void }> = ({ options, onClose }) => (
   <div className="fixed inset-0 z-[60] bg-black/40 animate-in fade-in" onClick={onClose}>
     <div
       role="dialog"
       aria-label="Opções da playlist"
-      className="absolute inset-x-0 bottom-0 mx-auto max-w-xl rounded-t-sheet px-4 pt-3 pb-[calc(var(--safe-bottom)+1rem)] animate-in slide-in-from-bottom duration-200"
+      className="absolute inset-x-0 bottom-0 mx-auto flex max-h-[calc(100%-var(--safe-top)-1rem)] max-w-xl flex-col rounded-t-sheet px-4 pt-3 pb-[calc(var(--safe-bottom)+1rem)] animate-in slide-in-from-bottom duration-200"
       onClick={(e) => e.stopPropagation()}
     >
       <div className="absolute inset-0 -z-10 rounded-t-sheet material-thick" aria-hidden="true" />
-      {options.map((option) => (
-        <button
-          key={option.label}
-          type="button"
-          onClick={option.onClick}
-          className="block min-h-[52px] w-full break-words text-left text-[17px] text-rose-500 active:bg-fill-tertiary"
-        >
-          {option.label}
-        </button>
-      ))}
-      <button type="button" onClick={onClose} className="mt-2 min-h-[44px] w-full rounded-card bg-fill-tertiary text-[15px] font-medium text-label">
+      <div className="min-h-0 overflow-y-auto">
+        {options.map((option) => (
+          <button
+            key={option.label}
+            type="button"
+            onClick={() => {
+              onClose();
+              option.onClick();
+            }}
+            className={`block min-h-[52px] w-full break-words text-left text-[17px] active:bg-fill-tertiary ${option.danger ? 'text-rose-500' : 'text-label'}`}
+          >
+            {option.label}
+          </button>
+        ))}
+      </div>
+      <button type="button" onClick={onClose} className="mt-2 min-h-[44px] w-full shrink-0 rounded-card bg-fill-tertiary text-[15px] font-medium text-label">
         Cancelar
       </button>
     </div>
   </div>
 );
+
+/** The signed-in person's own photo; null (the icon) without one, without a session or when it cannot be read. */
+function useOwnPhoto(): string | null {
+  const [photo, setPhoto] = useState<string | null>(null);
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      const config = readSupabaseConfig();
+      const session = await getSession();
+      if (!config || !session) return;
+      const profile = await fetchProfile(config, { id: session.user.id, token: session.access_token });
+      if (active) setPhoto(profile?.photo ?? null);
+    })().catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
+  return photo;
+}
+
+/**
+ * The top of a playlist, personal or shared (LAYOUT-3): the person's photo and ➕ to collaborate, then "⋯" on the left
+ * and shuffle and play on the right. "Concluir" shows while the tracks are being reordered.
+ */
+const PlaylistHeader: React.FC<{
+  tracks: Track[];
+  onPlay: LibraryScreenProps['onPlay'];
+  /** Present only when this person can collaborate on this playlist. */
+  onInvite?: () => void;
+  options: PlaylistOption[];
+  busy?: boolean;
+  reordering: boolean;
+  onDone: () => void;
+  /** Who the playlist is shared with. */
+  children?: React.ReactNode;
+}> = ({ tracks, onPlay, onInvite, options, busy, reordering, onDone, children }) => {
+  const { isShuffle, toggleShuffle } = useAudio();
+  const [open, setOpen] = useState(false);
+  const photo = useOwnPhoto();
+  const empty = tracks.length === 0;
+  const round = 'w-11 h-11 rounded-full flex items-center justify-center disabled:opacity-40 active:scale-90 transition-transform';
+  return (
+    <div className="px-4 pt-1 pb-2 space-y-2">
+      <div className="flex items-center gap-2">
+        <ProfilePicture photo={photo} className="h-9 w-9" />
+        {onInvite && (
+          <button type="button" onClick={onInvite} aria-label="Colaborar" className={`${round} bg-fill-tertiary text-label`}>
+            <Plus className="w-5 h-5" aria-hidden="true" />
+          </button>
+        )}
+      </div>
+      {children}
+      <div role="group" aria-label="Ações da playlist" className="flex items-center justify-between gap-2">
+        <button type="button" onClick={() => setOpen(true)} disabled={busy} aria-label="Opções da playlist" className={`${round} -ml-2.5 text-label`}>
+          <MoreHorizontal className="w-6 h-6" aria-hidden="true" />
+        </button>
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => {
+              if (!isShuffle) toggleShuffle();
+              onPlay(tracks[Math.floor(Math.random() * tracks.length)], tracks);
+            }}
+            disabled={empty}
+            aria-label="Aleatório"
+            className={`${round} text-accent`}
+          >
+            <Shuffle className="w-6 h-6" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            onClick={() => tracks[0] && onPlay(tracks[0], tracks)}
+            disabled={empty}
+            aria-label="Tocar"
+            className={`${round} !w-14 !h-14 bg-accent text-white`}
+          >
+            <Play className="w-6 h-6 fill-current" aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+      {reordering && (
+        <div className="flex justify-end">
+          <button type="button" onClick={onDone} className="min-h-[44px] px-4 rounded-full bg-accent text-white text-[15px] font-semibold">
+            Concluir
+          </button>
+        </div>
+      )}
+      {open && <OptionsSheet options={options} onClose={() => setOpen(false)} />}
+    </div>
+  );
+};
 
 /**
  * A playlist that lives in the shared tables: the owner's alone, waiting for an answer, or of the two (COLAB-3). Who
@@ -149,10 +256,8 @@ const SharedPlaylistView: React.FC<{ list: SharedPlaylist; onPlay: LibraryScreen
   onGone
 }) => {
   const { me, invites, cancelInvite, removeTrack, moveTrack, refreshShared, rename, removeGuest, deleteShared, leaveShared } = usePlaylists();
-  const [optionsOpen, setOptionsOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [confirming, setConfirming] = useState<LinkAction | null>(null);
-  const { isShuffle, toggleShuffle } = useAudio();
   const [reordering, setReordering] = useState(false);
   // Opening the playlist reads what the other person changed (COLAB-4)
   useEffect(() => {
@@ -180,97 +285,40 @@ const SharedPlaylistView: React.FC<{ list: SharedPlaylist; onPlay: LibraryScreen
     if (refused) setProblem(refused);
     else if (action !== 'remove') onGone();
   };
-  const ask = (action: LinkAction) => {
-    setOptionsOpen(false);
-    setConfirming(action);
-  };
-  const round = 'w-10 h-10 rounded-full bg-fill-tertiary text-label flex items-center justify-center disabled:opacity-40 active:scale-90 transition-transform';
+  const sorting = reordering && list.tracks.length > 1;
+  const options: PlaylistOption[] = [
+    ...(list.tracks.length > 1 && !reordering ? [{ label: 'Reordenar', onClick: () => setReordering(true) }] : []),
+    ...(owner ? [{ label: 'Renomear playlist', onClick: () => setRenaming(true) }] : []),
+    ...(owner && list.status === 'solo' ? [{ label: 'Colaborar', onClick: onInvite }] : []),
+    ...(owner && list.status === 'pending' ? [{ label: 'Cancelar convite', onClick: () => void cancel() }] : []),
+    ...(owner && list.status === 'active' ? [{ label: `Remover ${otherName}`, onClick: () => setConfirming('remove'), danger: true }] : []),
+    ...(owner
+      ? [{ label: 'Excluir playlist', onClick: () => setConfirming('delete'), danger: true }]
+      : list.status === 'active'
+        ? [{ label: 'Sair da playlist', onClick: () => setConfirming('leave'), danger: true }]
+        : [])
+  ];
 
   return (
     <div>
-      {list.status !== 'solo' && (
-        <p className="flex items-center gap-1.5 px-4 pb-2 text-[13px] text-label-secondary">
-          <Users className="w-4 h-4 shrink-0" aria-hidden="true" />
-          <span className="min-w-0 break-words">
-            {list.status === 'pending' ? `Convite enviado a ${guestName} · aguardando` : `com ${list.otherName ?? 'Alguém'}`}
-          </span>
-        </p>
-      )}
-      <div className="px-4 pt-1 pb-2 flex items-center gap-2 flex-wrap">
-        <button
-          type="button"
-          onClick={() => list.tracks[0] && onPlay(list.tracks[0], list.tracks)}
-          disabled={list.tracks.length === 0}
-          className="flex items-center gap-1.5 px-5 py-2 rounded-full bg-accent text-white text-[15px] font-semibold disabled:opacity-40 active:scale-95 transition-transform"
-        >
-          <Play className="w-4 h-4 fill-current" aria-hidden="true" />
-          Tocar
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            if (!isShuffle) toggleShuffle();
-            onPlay(list.tracks[Math.floor(Math.random() * list.tracks.length)], list.tracks);
-          }}
-          disabled={list.tracks.length === 0}
-          className="flex items-center gap-1.5 px-4 py-2 rounded-full bg-fill-tertiary text-accent text-[15px] font-semibold disabled:opacity-40 active:scale-95 transition-transform"
-        >
-          <Shuffle className="w-4 h-4" aria-hidden="true" />
-          Aleatório
-        </button>
-        {list.tracks.length > 1 && (
-          <button
-            type="button"
-            onClick={() => setReordering((prev) => !prev)}
-            aria-pressed={reordering}
-            className={`min-h-[36px] px-3.5 py-1.5 rounded-full text-xs font-semibold transition-colors ${
-              reordering ? 'bg-accent text-white' : 'bg-fill-tertiary text-label hover:bg-fill-secondary'
-            }`}
-          >
-            {reordering ? 'Concluir' : 'Reordenar'}
-          </button>
+      <PlaylistHeader
+        tracks={list.tracks}
+        onPlay={onPlay}
+        onInvite={owner && list.status === 'solo' ? onInvite : undefined}
+        options={options}
+        busy={busy}
+        reordering={sorting}
+        onDone={() => setReordering(false)}
+      >
+        {list.status !== 'solo' && (
+          <p className="flex items-center gap-1.5 text-[13px] text-label-secondary">
+            <Users className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span className="min-w-0 break-words">
+              {list.status === 'pending' ? `Convite enviado a ${guestName} · aguardando` : `com ${list.otherName ?? 'Alguém'}`}
+            </span>
+          </p>
         )}
-        {owner && list.status === 'pending' && (
-          <button type="button" onClick={() => void cancel()} disabled={busy} className="min-h-[36px] px-4 py-2 rounded-full bg-fill-tertiary text-[15px] font-semibold text-label disabled:opacity-40">
-            Cancelar convite
-          </button>
-        )}
-        <div className="ml-auto flex items-center gap-2">
-          {owner && (
-            <button type="button" onClick={() => setRenaming(true)} aria-label="Renomear playlist" className={round}>
-              <Pencil className="w-4 h-4" aria-hidden="true" />
-            </button>
-          )}
-          {owner && list.status === 'solo' && (
-            <button type="button" onClick={onInvite} aria-label="Colaborar" className={round}>
-              <Users className="w-4 h-4" aria-hidden="true" />
-            </button>
-          )}
-          {owner && list.status !== 'active' && (
-            <button type="button" onClick={() => ask('delete')} disabled={busy} aria-label="Excluir playlist" className={round}>
-              <Trash2 className="w-4 h-4" aria-hidden="true" />
-            </button>
-          )}
-          {list.status === 'active' && (
-            <button type="button" onClick={() => setOptionsOpen(true)} disabled={busy} aria-label="Opções da playlist" className={round}>
-              <MoreHorizontal className="w-4 h-4" aria-hidden="true" />
-            </button>
-          )}
-        </div>
-      </div>
-      {optionsOpen && (
-        <OptionsSheet
-          onClose={() => setOptionsOpen(false)}
-          options={
-            owner
-              ? [
-                  { label: `Remover ${otherName}`, onClick: () => ask('remove') },
-                  { label: 'Excluir playlist', onClick: () => ask('delete') }
-                ]
-              : [{ label: 'Sair da playlist', onClick: () => ask('leave') }]
-          }
-        />
-      )}
+      </PlaylistHeader>
       {confirming && (
         <ConfirmDialog {...linkConfirmation(confirming, list, otherName)} onClose={() => setConfirming(null)} onConfirm={() => void run(confirming)} />
       )}
@@ -287,7 +335,7 @@ const SharedPlaylistView: React.FC<{ list: SharedPlaylist; onPlay: LibraryScreen
         />
       )}
       {problem && <p role="alert" className="px-4 pb-2 text-[13px] text-rose-500">{problem}</p>}
-      {reordering && list.tracks.length > 1 ? (
+      {sorting ? (
         <ReorderList tracks={list.tracks} onMove={(from, to) => moveTrack(list.id, from, to)} />
       ) : list.tracks.length === 0 ? (
         <TrackList
@@ -314,7 +362,6 @@ const SharedPlaylistView: React.FC<{ list: SharedPlaylist; onPlay: LibraryScreen
 /** The Library tab: a menu of sections, as in Apple Music, and the screen of each one. */
 export const LibraryScreen: React.FC<LibraryScreenProps> = ({ view, onNavigate, liked, recent, onClearHistory, onPlay, onOpenShow }) => {
   const { playlists, createNew, rename, remove, addTrack, removeTrack, moveTrack, sortTracks, openSmartPlaylist, openSpotifyImport, shared, sharing } = usePlaylists();
-  const { isShuffle, toggleShuffle } = useAudio();
   const follows = usePodcastFollows();
   const { unread } = useNotifications();
   const [dialog, setDialog] = useState<'create' | 'rename' | 'delete' | 'clear' | null>(null);
@@ -477,101 +524,37 @@ export const LibraryScreen: React.FC<LibraryScreenProps> = ({ view, onNavigate, 
       return <p className="px-4 py-12 text-center text-[13px] text-label-secondary">Esta playlist não existe mais.</p>;
     }
 
+    const sorting = isReordering && playlist.tracks.length > 1;
+    const canCollaborate = sharing !== 'off' && sharing !== 'unavailable';
+    const invite = () => setInviting({ id: playlist.id, name: playlist.name });
+    const options: PlaylistOption[] = [
+      ...(playlist.tracks.length > 1
+        ? [
+            ...(isReordering ? [] : [{ label: 'Reordenar', onClick: () => setIsReordering(true) }]),
+            { label: 'Ordenar por título', onClick: () => sortTracks(playlist.id, 'title') },
+            { label: 'Ordenar por artista', onClick: () => sortTracks(playlist.id, 'artist') }
+          ]
+        : []),
+      { label: 'Renomear playlist', onClick: () => setDialog('rename') },
+      ...(canCollaborate ? [{ label: 'Colaborar', onClick: invite }] : []),
+      { label: 'Apagar playlist', onClick: () => setDialog('delete'), danger: true }
+    ];
+
     // Both kinds return the sheet in the same place, so it is not remounted when the playlist moves
     return (
       <>
       <div>
-        <div className="px-4 pt-1 pb-2 flex items-center justify-between gap-2 flex-wrap">
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => playlist.tracks[0] && onPlay(playlist.tracks[0], playlist.tracks)}
-              disabled={playlist.tracks.length === 0}
-              className="flex items-center gap-1.5 px-5 py-2 rounded-full bg-accent text-white text-[15px] font-semibold disabled:opacity-40 active:scale-95 transition-transform"
-            >
-              <Play className="w-4 h-4 fill-current" aria-hidden="true" />
-              Tocar
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                if (playlist.tracks.length === 0) return;
-                if (!isShuffle) toggleShuffle();
-                const randomTrack = playlist.tracks[Math.floor(Math.random() * playlist.tracks.length)];
-                onPlay(randomTrack, playlist.tracks);
-              }}
-              disabled={playlist.tracks.length === 0}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-full bg-fill-tertiary text-accent text-[15px] font-semibold disabled:opacity-40 active:scale-95 transition-transform"
-            >
-              <Shuffle className="w-4 h-4" aria-hidden="true" />
-              Aleatório
-            </button>
-          </div>
-          <div className="flex items-center gap-2 flex-wrap">
-            {playlist.tracks.length > 1 && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => setIsReordering((prev) => !prev)}
-                  aria-pressed={isReordering}
-                  className={`min-h-[36px] px-3.5 py-1.5 rounded-full text-xs font-semibold transition-colors ${
-                    isReordering ? 'bg-accent text-white' : 'bg-fill-tertiary text-label hover:bg-fill-secondary'
-                  }`}
-                >
-                  {isReordering ? 'Concluir' : 'Reordenar'}
-                </button>
-                <div className="flex items-center gap-1 bg-fill-tertiary rounded-full p-0.5 text-xs" role="group" aria-label="Ordenar faixas">
-                  <button
-                    type="button"
-                    onClick={() => sortTracks(playlist.id, 'title')}
-                    aria-label="Ordenar por título"
-                    title="Ordenar por título"
-                    className="min-h-[32px] px-2.5 py-1 rounded-full text-label-secondary hover:text-label active:text-label"
-                  >
-                    A–Z
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => sortTracks(playlist.id, 'artist')}
-                    aria-label="Ordenar por artista"
-                    title="Ordenar por artista"
-                    className="min-h-[32px] px-2.5 py-1 rounded-full text-label-secondary hover:text-label active:text-label"
-                  >
-                    Artista
-                  </button>
-                </div>
-              </>
-            )}
-            <button
-              type="button"
-              onClick={() => setDialog('rename')}
-              aria-label="Renomear playlist"
-              className="w-10 h-10 rounded-full bg-fill-tertiary text-label flex items-center justify-center active:scale-90 transition-transform"
-            >
-              <Pencil className="w-4 h-4" />
-            </button>
-            {sharing !== 'off' && sharing !== 'unavailable' && (
-              <button
-                type="button"
-                onClick={() => setInviting({ id: playlist.id, name: playlist.name })}
-                aria-label="Colaborar"
-                className="w-10 h-10 rounded-full bg-fill-tertiary text-label flex items-center justify-center active:scale-90 transition-transform"
-              >
-                <Users className="w-4 h-4" />
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => setDialog('delete')}
-              aria-label="Apagar playlist"
-              className="w-10 h-10 rounded-full bg-fill-tertiary text-label flex items-center justify-center active:scale-90 transition-transform"
-            >
-              <Trash2 className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
+        <PlaylistHeader
+          key={playlist.id}
+          tracks={playlist.tracks}
+          onPlay={onPlay}
+          onInvite={canCollaborate ? invite : undefined}
+          options={options}
+          reordering={sorting}
+          onDone={() => setIsReordering(false)}
+        />
 
-        {isReordering && playlist.tracks.length > 1 ? (
+        {sorting ? (
           <ReorderList tracks={playlist.tracks} onMove={(from, to) => moveTrack(playlist.id, from, to)} />
         ) : (
           <TrackList

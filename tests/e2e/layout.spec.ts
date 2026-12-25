@@ -47,9 +47,18 @@ test('LAYOUT-1 AC2, INV-UI-16: em 375x667 os botões de "Apagar playlist" ficam 
   await page.locator('#smart-prompt').fill('Rock clássico para viagem');
   await page.getByRole('button', { name: 'Criar playlist' }).click();
   await page.getByRole('button', { name: 'Salvar na Biblioteca' }).click();
-  await expect(page.getByRole('button', { name: 'Apagar playlist' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Opções da playlist' })).toBeVisible();
 
-  await clickInPlace(page.getByRole('button', { name: 'Apagar playlist' }));
+  await clickInPlace(page.getByRole('button', { name: 'Opções da playlist' }));
+  // LAYOUT-3: the menu sits on the bottom edge and keeps the safe area of the iPhone under it
+  await page.addStyleTag({ content: ':root { --safe-bottom: 34px !important; }' });
+  const menu = page.getByRole('dialog', { name: 'Opções da playlist' });
+  await expect.poll(async () => {
+    const box = (await menu.boundingBox())!;
+    return Math.round(box.y + box.height);
+  }).toBe(667);
+  await expect(menu).toHaveCSS('padding-bottom', '50px');
+  await clickInPlace(menu.getByRole('button', { name: 'Apagar playlist' }));
   const dialog = page.getByRole('alertdialog', { name: 'Apagar playlist?' });
   await expect(dialog).toBeVisible();
   const barTop = (await page.locator('nav[aria-label="Navegação Principal"]').boundingBox())!.y;

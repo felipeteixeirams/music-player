@@ -51,7 +51,7 @@ O app segue a linguagem visual do Apple Music: fundo preto, texto branco com ní
 - **INV-UI-17:** a folha "Criar com IA" e o menu do artista no player têm fundo opaco ou um material. A folha usa as cores dos tokens (nunca hex fixo nem classe de cor que não existe), e o texto medido nela (título, rótulo, exemplo, texto secundário, placeholder, prévia e erros) tem contraste de pelo menos 4,5:1 no claro e no escuro.
 - **INV-UI-18:** os carrosséis alinham o primeiro cartão visível com os títulos (16 px), ao abrir e depois de rolar: a fileira com encaixe (`snap`) leva `scroll-px-4` junto do `px-4`. Em "Escolhidos para você", quando um cartão novo entra na primeira posição (feed ou histórico que chegam depois), a fileira recomeça do início.
 - **INV-UI-19:** um campo de busca mostra um só "X": o botão nativo de `input[type=search]` fica escondido (`src/index.css`) e vale o do app ("Limpar busca").
-- **INV-UI-20:** abaixo de 420 px de largura as listas de faixas (`TrackList`) escondem a duração, para sobrar espaço ao título; os três botões da linha continuam.
+- **INV-UI-20:** abaixo de 420 px de largura as listas de faixas (`TrackList`) escondem a duração, para sobrar espaço ao título; os três botões da linha continuam. Nas faixas de uma playlist a linha tem só o "⋯" (LAYOUT-3).
 - **INV-UI-21:** o cartão "Importar do Spotify" usa as cores dos tokens no texto e tem contraste de pelo menos 4,5:1 em todos os temas.
 - **INV-HOME-02:** as curtidas entram no ranking dos artistas dos cartões "Feito para você" e "Estação de descoberta" com 3 pontos cada (`LIKE_WEIGHT`), igual a 3 reproduções: um artista só curtido, nunca tocado, já aparece. Reprodução recente (30 dias) vale 2 e antiga vale 1, como antes. Os cartões são refeitos quando a ordem dos 3 primeiros muda (`usePersonalMixes`).
 
@@ -60,5 +60,5 @@ O app segue a linguagem visual do Apple Music: fundo preto, texto branco com ní
 Atualize ao mudar a direção visual, o conjunto de tokens ou o estado das fases. Detalhes e critérios pertencem ao satélite.
 
 - [Ajustes por categorias](../specs/current/settings-categories.spec.md) (AJUSTES-1, decidido em 2026-12-25, não implementado).
-- [Topo e linhas da playlist mais limpos](../specs/current/playlist-header.spec.md) (LAYOUT-3, decidido em 2026-12-25, não implementado).
+- [Topo e linhas da playlist mais limpos](../specs/current/playlist-header.spec.md) (LAYOUT-3, implementado em 2026-12-25, a conferir no iPhone).
 - [Ajustes de layout](../specs/current/layout-fixes.spec.md) (LAYOUT-1 e LAYOUT-2): defeitos de tela da auditoria de 2026-12-24.

@@ -97,20 +97,24 @@ test.describe('melhorias de busca, playlists, continuação automática e letras
     await page.getByRole('button', { name: /Minhas/ }).click();
 
     // Sort by title A-Z -> Primeira, Segunda, Terceira
-    await page.getByRole('button', { name: 'Ordenar por título', exact: true }).click();
+    const menu = page.getByRole('dialog', { name: 'Opções da playlist' });
+    await page.getByRole('button', { name: 'Opções da playlist' }).click();
+    await menu.getByRole('button', { name: 'Ordenar por título', exact: true }).click();
     const titles = async () => page.locator('main [role=button]').allInnerTexts();
     const beforeMove = await titles();
     expect(beforeMove[0]).toContain('Primeira Faixa');
     expect(beforeMove[1]).toContain('Segunda Faixa');
 
     // Reorder: move first track down
-    await page.getByRole('button', { name: 'Reordenar', exact: true }).click();
+    await page.getByRole('button', { name: 'Opções da playlist' }).click();
+    await menu.getByRole('button', { name: 'Reordenar', exact: true }).click();
     await page.getByRole('button', { name: 'Mover Primeira Faixa para baixo', exact: true }).click();
     await page.getByRole('button', { name: 'Concluir', exact: true }).click();
 
-    const afterMove = await titles();
-    expect(afterMove[0]).toContain('Segunda Faixa');
-    expect(afterMove[1]).toContain('Primeira Faixa');
+    // Retried: the rows are content-visibility:auto, so their text is empty until the browser paints them
+    const rows = page.locator('main [role=button]');
+    await expect(rows.nth(0)).toContainText('Segunda Faixa', { useInnerText: true });
+    await expect(rows.nth(1)).toContainText('Primeira Faixa', { useInnerText: true });
 
     // Shuffle playback works
     await page.getByRole('button', { name: 'Aleatório', exact: true }).click();
@@ -121,9 +125,8 @@ test.describe('melhorias de busca, playlists, continuação automática e letras
     await nav(page, 'Biblioteca').click();
     await page.getByRole('button', { name: /^Playlists/ }).click();
     await page.getByRole('button', { name: /Minhas/ }).click();
-    const afterReload = await titles();
-    expect(afterReload[0]).toContain('Segunda Faixa');
-    expect(afterReload[1]).toContain('Primeira Faixa');
+    await expect(rows.nth(0)).toContainText('Segunda Faixa', { useInnerText: true });
+    await expect(rows.nth(1)).toContainText('Primeira Faixa', { useInnerText: true });
   });
 
   test('Player: continuação automática no fim da fila adiciona faixas parecidas e pode ser alternada nos Ajustes', async ({ page }) => {

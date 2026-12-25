@@ -340,7 +340,8 @@ test.describe('playlists', () => {
     await page.getByRole('button', { name: 'Tocar', exact: true }).click();
     await expect(page.getByRole('button', { name: new RegExp(`Abrir player expandido para ${TOP_HITS[0].title}`) })).toBeVisible();
 
-    await page.getByRole('button', { name: `Remover ${TOP_HITS[0].title} da playlist`, exact: true }).click();
+    await page.getByRole('button', { name: `Mais ações de ${TOP_HITS[0].title}`, exact: true }).click();
+    await page.getByRole('button', { name: 'Remover da playlist' }).click();
     await expect(rows).toHaveCount(1);
 
     await page.reload();
@@ -367,6 +368,16 @@ test.describe('playlists', () => {
     await expect(page.getByRole('button', { name: /Treino/ })).toContainText('1');
   });
 
+  test('LAYOUT-3 AC6: listas que não são playlist seguem com os três botões e o menu de antes', async ({ page }) => {
+    await page.getByRole('button', { name: 'Ver todas as faixas de Top Hits' }).click();
+    const title = TOP_HITS[0].title;
+    const row = page.locator('main [role=button]').filter({ hasText: title }).first();
+    await expect(row.locator('button')).toHaveCount(3);
+    await row.getByRole('button', { name: `Mais ações de ${title}`, exact: true }).click();
+    const sheet = page.getByRole('dialog', { name: `Ações de ${title}` });
+    await expect(sheet.getByRole('button')).toHaveText(['Tocar a seguir', 'Adicionar à fila', 'Cancelar']);
+  });
+
   test('tocar de novo na faixa já adicionada tira da playlist; renomear e apagar funcionam', async ({ page }) => {
     await page.getByRole('button', { name: 'Ver todas as faixas de Top Hits' }).click();
     await page.getByRole('button', { name: `Adicionar ${TOP_HITS[0].title} a uma playlist`, exact: true }).click();
@@ -382,11 +393,13 @@ test.describe('playlists', () => {
     await page.getByRole('button', { name: /^Playlists/ }).click();
     await page.getByRole('button', { name: /Casa/ }).click();
 
+    await page.getByRole('button', { name: 'Opções da playlist' }).click();
     await page.getByRole('button', { name: 'Renomear playlist' }).click();
     await page.getByRole('textbox', { name: 'Nome da playlist' }).fill('Sala');
     await page.getByRole('button', { name: 'Salvar' }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Sala' })).toBeVisible();
 
+    await page.getByRole('button', { name: 'Opções da playlist' }).click();
     await page.getByRole('button', { name: 'Apagar playlist' }).click();
     await page.getByRole('button', { name: 'Apagar', exact: true }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Playlists' })).toBeVisible();
