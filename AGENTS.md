@@ -14,6 +14,10 @@ Procedimento obrigatório:
 
 `docs/README.md` é a única entrada geral da base documental. Os masters e satélites são acessados por seus links e não devem ser tratados como índices globais. Instruções operacionais específicas deste repositório podem ser adicionadas aqui; contexto de domínio e especificações extensas pertencem à hierarquia de `docs/`.
 
+## Perguntas ao usuário
+
+Preferência do usuário (2026-12-25), válida para todas as sessões e papéis da esteira (decisão, orquestrador, manual) e para os subagentes que falem com o usuário: **nunca fazer pergunta no texto do chat.** Toda pergunta, pedido de aprovação, confirmação ou oferta ("quer que eu…?") vai pela ferramenta de perguntas (`AskUserQuestion`), com opções e uma recomendada. A pergunta precisa se entender sozinha, sem depender do texto anterior. Sem a ferramenta, diga o que ficou pendente como afirmação, sem pergunta.
+
 ## Branches e Pull Requests
 
 Um branch existe para conduzir um único trabalho e deve ser mergeado e excluído ao final. Branch aberto ou abandonado por muito tempo é falta de controle.
