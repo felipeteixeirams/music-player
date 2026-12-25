@@ -440,34 +440,47 @@
   {
    "id": "LAYOUT-3",
    "titulo": "Enxugar os botões do topo da playlist (menu ⋯)",
-   "fase": "aguardando_humano",
-   "faseDesde": "2026-12-25T18:44",
+   "fase": "pronto",
+   "faseDesde": "2026-12-25T18:51",
    "risco": "normal",
    "arquivos": [
-    "src/components/LibraryScreen.tsx"
+    "src/components/LibraryScreen.tsx",
+    "src/components/TrackList.tsx",
+    "src/components/TrackActionsSheet.tsx",
+    "tests/e2e/shared-playlists.spec.ts",
+    "tests/e2e/improvements.spec.ts",
+    "tests/e2e/layout.spec.ts",
+    "tests/e2e/app.spec.ts",
+    "docs/masters/design-system.md",
+    "docs/specs/current/playlist-header.spec.md",
+    "docs/README.md"
    ],
-   "spec": null,
+   "spec": "docs/specs/current/playlist-header.spec.md",
    "dep": null,
    "obs": "2026-12-25: escolhido Tocar, Aleatório e menu ⋯; espera a captura da playlist do Spotify que o usuário vai mandar, para inspiração.",
    "resultado": null,
    "frente": "Layout",
-   "bloqueio": "decisao"
+   "validar": true
   },
   {
    "id": "PERFIL-1",
    "titulo": "Confirmação verde ao salvar o perfil",
-   "fase": "aguardando_humano",
-   "faseDesde": "2026-12-25T18:44",
+   "fase": "pronto",
+   "faseDesde": "2026-12-25T18:51",
    "risco": "normal",
    "arquivos": [
-    "src/components/ProfileSheet.tsx"
+    "src/components/ProfileSheet.tsx",
+    "tests/e2e/profile.spec.ts",
+    "docs/masters/accounts-and-data.md",
+    "docs/specs/current/profile-saved-feedback.spec.md",
+    "docs/README.md"
    ],
-   "spec": null,
+   "spec": "docs/specs/current/profile-saved-feedback.spec.md",
    "dep": null,
    "obs": "Opções: botão fica verde (recomendada), mensagem verde, ou fechar a folha e avisar. O usuário decide depois de mandar a captura do Spotify.",
    "resultado": null,
    "frente": "Perfil",
-   "bloqueio": "decisao"
+   "validar": true
   }
  ]
 }

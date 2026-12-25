@@ -59,4 +59,5 @@ O app segue a linguagem visual do Apple Music: fundo preto, texto branco com ní
 
 Atualize ao mudar a direção visual, o conjunto de tokens ou o estado das fases. Detalhes e critérios pertencem ao satélite.
 
+- [Topo e linhas da playlist mais limpos](../specs/current/playlist-header.spec.md) (LAYOUT-3, decidido em 2026-12-25, não implementado).
 - [Ajustes de layout](../specs/current/layout-fixes.spec.md) (LAYOUT-1 e LAYOUT-2): defeitos de tela da auditoria de 2026-12-24.
