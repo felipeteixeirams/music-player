@@ -1,7 +1,7 @@
 // INV-NOT-01 e INV-NOT-02: a caixa de avisos lê só as linhas da pessoa, conta as não lidas e marca só a data de leitura.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { countUnread, noticeBody, noticeTitle, parseNotifications, type AppNotification } from '../src/utils/notifications';
+import { countUnread, noticeBody, noticeTitle, parseNotifications, visibleNotices, type AppNotification } from '../src/utils/notifications';
 import { fetchNotifications, markNotificationsRead, NOTIFICATIONS_LIMIT } from '../src/utils/notificationsRemote';
 
 const CONFIG = { url: 'https://x.supabase.co', key: 'anon-key' };
@@ -42,6 +42,33 @@ test('INV-NOT-01: linha que não fecha com o formato é descartada, sem quebrar 
   assert.deepEqual(parsed[1].payload, {});
   assert.equal(parsed[1].readAt, '2026-11-19T11:00:00Z');
   assert.deepEqual(parseNotifications({ not: 'an array' }), []);
+});
+
+const inviteNotice = (id: string, playlistId: string, kind = 'colab_invite'): AppNotification =>
+  notice({ id, kind, payload: { title: 'Convite para colaborar', body: 'oi', playlistId } });
+const ids = (list: AppNotification[]) => list.map((n) => n.id);
+
+test('AC1 INV-NOT-04: com o cartão do convite na tela, o aviso dele sai da lista; os outros ficam', () => {
+  const list = [inviteNotice('a', 'p1'), inviteNotice('b', 'p2'), inviteNotice('c', 'p1', 'colab_accepted'), notice({ id: 'd' })];
+  assert.deepEqual(ids(visibleNotices(list, ['p1'])), ['b', 'c', 'd']);
+});
+
+test('AC1 AC2 INV-NOT-04: só o convite mais novo da playlist é o do cartão; o de um convite anterior continua na lista', () => {
+  // A leitura vem do mais novo para o mais antigo
+  const list = [inviteNotice('novo', 'p1'), inviteNotice('antigo', 'p1')];
+  assert.deepEqual(ids(visibleNotices(list, ['p1'])), ['antigo']);
+});
+
+test('AC2 AC3 INV-NOT-04: sem convite pendente na tela (respondido, cancelado ou leitura falha), todos aparecem', () => {
+  const list = [inviteNotice('a', 'p1'), notice({ id: 'b' })];
+  assert.deepEqual(ids(visibleNotices(list, [])), ['a', 'b']);
+});
+
+test('AC4 INV-NOT-02 INV-NOT-04: esconder o aviso não altera a contagem de não lidos nem a lista original', () => {
+  const list = [inviteNotice('a', 'p1')];
+  assert.deepEqual(visibleNotices(list, ['p1']), []);
+  assert.equal(countUnread(list), 1);
+  assert.equal(list.length, 1);
 });
 
 test('AC1 INV-NOT-01: a leitura vai com o token da pessoa, pede só o necessário e fica limitada', async () => {
