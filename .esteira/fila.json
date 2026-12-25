@@ -379,6 +379,21 @@
    "frente": "Layout",
    "validar": true,
    "validacao": "pendente"
+  },
+  {
+   "id": "POSDEPLOY-1",
+   "titulo": "Verificação pós-publicação nunca roda (post-deploy.yml sem execuções)",
+   "fase": "decisao",
+   "faseDesde": "2026-12-25T18:34",
+   "risco": "normal",
+   "arquivos": [
+    ".github/workflows/post-deploy.yml"
+   ],
+   "spec": null,
+   "dep": null,
+   "obs": "Visto em 2026-12-25: a API do GitHub dá total_count 0 para as execuções do workflow, apesar do deploy de bef0de4 ter status success (2026-12-24T23:17Z). Causa não investigada.",
+   "resultado": null,
+   "frente": "Publicação"
   }
  ]
 }
