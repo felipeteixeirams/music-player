@@ -419,8 +419,8 @@
   {
    "id": "RETOMA-1",
    "titulo": "Retomar a faixa sozinho ao voltar ao app (até 10 min)",
-   "fase": "implementando",
-   "faseDesde": "2026-12-25T18:49",
+   "fase": "entregue",
+   "faseDesde": "2026-12-25T19:37",
    "risco": "alto",
    "arquivos": [
     "src/context/AudioContext.tsx",
@@ -434,10 +434,28 @@
    ],
    "spec": "docs/specs/current/resume-after-leaving.spec.md",
    "dep": null,
-   "obs": "",
-   "resultado": null,
+   "obs": "só no branch claude/colab-banco-perfil. Revisão: R-1, R-2, R-3 (P2) corrigidos. P3 abertos: versão trocada ainda carregando é retomada; aviso de pausa indevido em alguns erros; ▶ passageiro com busca automática; teste INV-PLAY-24 instável. Segurança (baixa, anterior): prévia pendente pode tocar na tela de login após a sessão cair.",
+   "resultado": {
+    "passou": true,
+    "o_que": "Retomada da faixa ao voltar ao app (AC1 a AC9) no branch claude/colab-banco-perfil (35ce7b3); NÃO está na main. Sem SQL. Sair da conta agora sempre para o player oculto.",
+    "evidencia": "35ce7b3: npm test 585 passam, 0 falhas; lint limpo; e2e 246 passam, 4 falhas que também falham na base (playlist-suggestions:4, podcasts:199, playback:487, improvements:75); check-bundle ok; revisão e segurança aprovadas na 2a rodada",
+    "naoExercitado": [
+     "iPhone, app instalado e navegador (T37)",
+     "se o iOS aceita retomar sem toque",
+     "AC7: pausa nos primeiros 3 s fora não se distingue da parada na saída",
+     "AC7: player que perde a posição com a página dormindo",
+     "AC7: pausa pela tela de bloqueio com o app fora",
+     "retomada com busca de continuação automática em andamento",
+     "fila que termina fora do app enquanto busca mais",
+     "erro na volta passando por outra versão ou pulo na rádio",
+     "encerramento por 401 durante a retomada",
+     "prévia pendente ao encerrar a sessão"
+    ]
+   },
    "frente": "Reprodução",
-   "validar": true
+   "validar": true,
+   "rodadasCorrecao": 1,
+   "validacao": "pendente"
   },
   {
    "id": "LAYOUT-3",
