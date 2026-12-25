@@ -442,6 +442,7 @@ Confirma ou desmente a hipótese de que o iPhone aceita retomar sem toque a faix
 3. Repita bloqueando a tela com o botão lateral por 1 minuto.
 4. Repita ficando fora **mais de 10 minutos**. Esperado: não volta sozinha; aparece o ▶ com o aviso.
 5. Pause a faixa, saia e volte. Esperado: continua pausada.
+6. Com a faixa tocando, saia e, se ela seguir tocando fora (ou depois de retomar o som pela tela de bloqueio), pause pelo fone ou pela tela de bloqueio e volte. Esperado: ▶, sem tocar sozinha (AC7); anote se o Diagnóstico diz `a faixa seguiu tocando`.
 6. Copie o Diagnóstico: as linhas `retomada automática: …` dizem o que o app tentou e o resultado.
 
 Esperado nos passos 2 e 3 (hipótese): volta sozinha; se o iPhone recusar, aparece `sem som em 6 s`, o ▶ e o aviso, sem a tela dizer "tocando". Registre o resultado na matriz no mesmo dia.

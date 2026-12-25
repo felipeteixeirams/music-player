@@ -270,6 +270,17 @@ class YouTubeEngine {
     this.armRetry();
   }
 
+  /** The video in the player ('' with none). */
+  loadedVideoId(): string {
+    return this.videoId;
+  }
+
+  /** Gives up on starting by itself (no retry, no nudge on a touch); what is sounding is left alone. */
+  abandonStart(): void {
+    this.wantPlay = false;
+    this.cancelRetry();
+  }
+
   pause(): void {
     this.wantPlay = false;
     // The tap that releases the frame starts the reserve video, and the track change pauses what played before: that
