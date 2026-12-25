@@ -398,8 +398,8 @@
   {
    "id": "LOGIN-1",
    "titulo": "Aviso do login com o servidor fora do ar",
-   "fase": "pronto",
-   "faseDesde": "2026-12-25T18:40",
+   "fase": "aguardando_humano",
+   "faseDesde": "2026-12-25T18:49",
    "risco": "alto",
    "arquivos": [
     "src/utils/authClient.ts",
@@ -410,9 +410,10 @@
    ],
    "spec": "docs/specs/current/login-server-errors.spec.md",
    "dep": null,
-   "obs": "",
+   "obs": "Código pronto em feat/LOGIN-1 (b86be94, local, não enviado): testes e lint ok, segurança aprovada. Revisão P2 mantido: falta e2e do aviso novo (AC1 e AC3). Recomendo incluir tests/e2e/login.spec.ts (e supabaseMock.ts se preciso) nos arquivos do cartão e voltar a pronto.",
    "resultado": null,
-   "frente": "Login"
+   "frente": "Login",
+   "bloqueio": "decisao"
   }
  ]
 }
