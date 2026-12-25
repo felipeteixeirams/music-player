@@ -470,8 +470,8 @@
   {
    "id": "LAYOUT-3",
    "titulo": "Enxugar os botões do topo da playlist (menu ⋯)",
-   "fase": "pronto",
-   "faseDesde": "2026-12-25T18:51",
+   "fase": "implementando",
+   "faseDesde": "2026-12-25T19:47",
    "risco": "normal",
    "arquivos": [
     "src/components/LibraryScreen.tsx",
