@@ -346,8 +346,8 @@
   {
    "id": "AVISOS-2",
    "titulo": "Sino de avisos no Início no lugar da faixa",
-   "fase": "pronto",
-   "faseDesde": "2026-12-25T01:27",
+   "fase": "entregue",
+   "faseDesde": "2026-12-25T02:57",
    "risco": "normal",
    "arquivos": [
     "src/App.tsx",
@@ -360,10 +360,25 @@
    ],
    "spec": "docs/specs/current/notifications-bell.spec.md",
    "dep": null,
-   "obs": "Onde ficam os avisos: (A, recomendada) sino no topo do Início com contador, sem faixa; (B) contador na engrenagem e Avisos dentro de Ajustes; (C) bolinha na aba Biblioteca. | decidido em 2026-12-25: opção A, sino no topo do Início",
-   "resultado": null,
+   "obs": "Onde ficam os avisos: (A, recomendada) sino no topo do Início com contador, sem faixa; (B) contador na engrenagem e Avisos dentro de Ajustes; (C) bolinha na aba Biblioteca. | decidido em 2026-12-25: opção A, sino no topo do Início | decidido em 2026-12-25: sino no topo do Início | pedido em claude/esteira-avisos-2 (97d90a2), entregue em claude/colab-banco-perfil. P3 abertos: collaborative-playlists.spec.md:326 ainda cita a faixa; teste de tela larga não mede a posição. Contador branco sobre destaque com contraste estimado ~3,9:1.",
+   "resultado": {
+    "passou": true,
+    "o_que": "Sino de avisos no Início no lugar da faixa, no branch claude/colab-banco-perfil (0e32a62); NÃO está na main. Sem SQL.",
+    "evidencia": "0e32a62: npm test 585 passam, 0 falhas; lint limpo; e2e 234 passam, 1 instável conhecido (playlist-suggestions:4, passa isolado); check-bundle ok; revisão aprovada",
+    "naoExercitado": [
+     "iPhone (app instalado e Safari): posição, safe area, toque e contador",
+     "modo claro e tema de TV sem conferência visual",
+     "nenhuma captura inspecionada",
+     "voltar pelo controle remoto de TV",
+     "abrir artista ou álbum a partir dos Avisos abertos pelo sino e voltar",
+     "largura de 320 px",
+     "aviso que chega com o app já aberto no Início",
+     "Supabase real"
+    ]
+   },
    "frente": "Layout",
-   "validar": true
+   "validar": true,
+   "validacao": "pendente"
   }
  ]
 }
