@@ -562,6 +562,59 @@
    "resultado": null,
    "frente": "Catálogo",
    "validar": true
+  },
+  {
+   "id": "AJUSTES-1",
+   "titulo": "Ajustes por categorias",
+   "fase": "pronto",
+   "faseDesde": "2026-12-25T19:44",
+   "risco": "normal",
+   "arquivos": [
+    "src/components/SettingsMenu.tsx",
+    "src/components/SettingsRow.tsx",
+    "src/components/PlaybackDiagnostics.tsx",
+    "src/components/PWAInstallButton.tsx",
+    "src/utils/tvMode.ts",
+    "src/hooks/useTvMode.ts",
+    "tests/tvMode.test.ts",
+    "tests/e2e/app.spec.ts",
+    "tests/e2e/downloads-removed.spec.ts",
+    "tests/e2e/feedback.spec.ts",
+    "tests/e2e/improvements.spec.ts",
+    "tests/e2e/login.spec.ts",
+    "tests/e2e/notifications.spec.ts",
+    "tests/e2e/playback.spec.ts",
+    "tests/e2e/podcasts.spec.ts",
+    "tests/e2e/standalone.spec.ts",
+    "tests/e2e/themes.spec.ts",
+    "tests/e2e/tv-responsive.spec.ts",
+    "AGENTS.md",
+    "docs/masters/design-system.md",
+    "docs/masters/accounts-and-data.md",
+    "docs/README.md",
+    "docs/specs/current/settings-categories.spec.md"
+   ],
+   "spec": "docs/specs/current/settings-categories.spec.md",
+   "dep": null,
+   "obs": "",
+   "resultado": null,
+   "frente": "Layout",
+   "validar": true
+  },
+  {
+   "id": "SESSAO-1",
+   "titulo": "Prévia pendente toca na tela de login depois que a sessão cai",
+   "fase": "decisao",
+   "faseDesde": "2026-12-25T19:44",
+   "risco": "normal",
+   "arquivos": [
+    "src/context/AudioContext.tsx"
+   ],
+   "spec": null,
+   "dep": null,
+   "obs": "Prioridade baixa. Achado do orquestrador em 2026-12-25 (anterior ao RETOMA-1, não reproduzido aqui). Falta a spec.",
+   "resultado": null,
+   "frente": "Reprodução"
   }
  ]
 }
