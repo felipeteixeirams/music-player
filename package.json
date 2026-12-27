@@ -40,7 +40,7 @@
     "typescript": "^7.0.2"
   },
   "allowScripts": {
-    "esbuild": true,
-    "protobufjs": true
+    "esbuild@0.27.0 || 0.28.2": true,
+    "protobufjs@7.6.6": true
   }
 }
