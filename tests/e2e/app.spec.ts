@@ -1208,3 +1208,204 @@ test.describe('Ajustes por categorias', () => {
     await expect(dialog.getByRole('button', { name: 'Laboratório de segundo plano' })).toBeVisible();
   });
 });
+
+test.describe('BUSCA-1: busca enquanto digita', () => {
+  const box = (page: Page) => page.getByRole('searchbox', { name: 'Buscar' });
+  const results = (page: Page) => page.getByRole('region', { name: 'Resultados da busca' });
+  const recent = (page: Page) => page.getByRole('region', { name: 'Buscas recentes' });
+  const grid = (page: Page) => page.getByRole('heading', { name: 'Explorar tudo' });
+  const cancel = (page: Page) => page.getByRole('button', { name: 'Cancelar', exact: true });
+  const asked = (query: string) => apiRequests.filter((r) => r.startsWith(`/api/search?q=${encodeURIComponent(query)}&index=0`)).length;
+  const textRequests = () => apiRequests.filter((r) => /^\/api\/search\?(q|artists|podcasts)=/.test(r));
+  const open = async (page: Page) => { await nav(page, 'Buscar').click(); };
+
+  test('AC1 INV-SEARCH-01: o foco mostra Cancelar e a grade sem recentes; com recentes mostra a lista; Cancelar volta à grade', async ({ page }) => {
+    await open(page);
+    await expect(cancel(page)).toHaveCount(0);
+    await box(page).focus();
+    await expect(cancel(page)).toBeVisible();
+    await expect(grid(page)).toBeVisible();
+
+    await box(page).fill('artista');
+    await results(page).getByRole('button', { name: /Artista Teste/ }).click();
+    await page.getByRole('banner').getByRole('button', { name: 'Buscar' }).click();
+    await cancel(page).click();
+    await expect(box(page)).toHaveValue('');
+    await expect(cancel(page)).toHaveCount(0);
+    await expect(grid(page)).toBeVisible();
+
+    await box(page).focus();
+    await expect(recent(page)).toBeVisible();
+    await expect(grid(page)).toBeHidden();
+    await cancel(page).click();
+    await expect(grid(page)).toBeVisible();
+  });
+
+  test('AC2 INV-SEARCH-02: com 2 letras e uma pausa busca sozinho, numa lista única com tipo; artistas primeiro; uma letra ou cada tecla não pedem nada', async ({ page }) => {
+    await open(page);
+    await box(page).fill('z');
+    await page.waitForTimeout(700);
+    expect(textRequests()).toEqual([]);
+
+    await box(page).fill('');
+    await box(page).pressSequentially('zen eletrohits', { delay: 40 });
+    await expect(results(page)).toBeVisible();
+    expect(textRequests().sort()).toEqual([
+      '/api/search?artists=zen%20eletrohits',
+      '/api/search?podcasts=zen%20eletrohits',
+      '/api/search?q=zen%20eletrohits&index=0'
+    ]);
+    const rows = results(page).getByRole('button');
+    await expect(rows.first()).toContainText('Artista Teste');
+    await expect(rows.first()).toContainText('Artista');
+    for (const [name, type] of [['Summer Eletrohits 2020', 'Álbum'], ['Playlist Verão', 'Playlist'], ['zen eletrohits - Ao Vivo', 'Música'], ['Despertar Zen', 'Podcast']]) {
+      const row = results(page).getByRole('button', { name: new RegExp(name) });
+      await expect(row).toContainText(type);
+      await expect(row.locator('img')).toHaveCount(1);
+    }
+
+    // A show and an album open from the list, and the way back returns to it
+    await results(page).getByRole('button', { name: /Despertar Zen/ }).click();
+    await expect(page.getByTestId('podcast-page')).toBeVisible();
+    await page.getByRole('banner').getByRole('button', { name: 'Buscar' }).click();
+    await results(page).getByRole('button', { name: /Summer Eletrohits 2020/ }).click();
+    await expect(page.getByTestId('album-page')).toBeVisible();
+    await page.getByRole('banner').getByRole('button', { name: 'Buscar' }).click();
+    await expect(results(page)).toBeVisible();
+  });
+
+  test('AC3 INV-SEARCH-03: a resposta de um texto que já mudou é ignorada e o mesmo texto não é pedido de novo', async ({ page }) => {
+    await page.route('**/api/search?q=lento*', async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ tracks: [{ id: 'deezer-9', title: 'Resposta Atrasada', artist: 'A', album: 'B', duration: 1, coverUrl: '', style: '', categoryId: 'web', sources: { localUrl: '' } }], total: 1, nextIndex: null, albums: [] }) }).catch(() => undefined);
+    });
+    await open(page);
+    const sent = page.waitForRequest((r) => r.url().includes('q=lento'));
+    await box(page).fill('lento');
+    await sent;
+    await box(page).fill('rapido');
+    await expect(results(page).getByRole('button', { name: /rapido - Ao Vivo/ })).toBeVisible();
+    await page.waitForTimeout(1600);
+    await expect(page.getByText('Resposta Atrasada')).toHaveCount(0);
+
+    await box(page).fill('outro');
+    await expect(results(page).getByRole('button', { name: /outro - Ao Vivo/ })).toBeVisible();
+    await box(page).fill('rapido');
+    await expect(results(page).getByRole('button', { name: /rapido - Ao Vivo/ })).toBeVisible();
+    await page.waitForTimeout(700);
+    expect(asked('rapido')).toBe(1);
+  });
+
+  test('AC4 INV-SEARCH-04: falha avisa e deixa tentar de novo; sem resultado diz que não encontrou', async ({ page }) => {
+    let fail = true;
+    await page.route('**/api/search?q=falha*', (route) => (fail ? route.fulfill({ status: 502, contentType: 'application/json', body: '{"error":"Não foi possível buscar agora"}' }) : route.fallback()));
+    await page.route('**/api/search?q=nada*', (route) => route.fulfill({ contentType: 'application/json', body: '{"tracks":[],"total":0,"nextIndex":null,"albums":[]}' }));
+    await page.route('**/api/search?artists=nada*', (route) => route.fulfill({ contentType: 'application/json', body: '{"artists":[]}' }));
+    await open(page);
+    await box(page).fill('falha');
+    await expect(page.getByRole('alert')).toContainText('Não foi possível buscar agora');
+    fail = false;
+    await page.getByRole('button', { name: 'Tentar de novo' }).click();
+    await expect(results(page).getByRole('button', { name: /falha - Ao Vivo/ })).toBeVisible();
+
+    await box(page).fill('nada');
+    await expect(page.getByText('Nada encontrado para "nada".')).toBeVisible();
+  });
+
+  test('AC5 INV-SEARCH-05: Enter mostra os resultados completos com "carregar mais", sem repetir o pedido já feito', async ({ page }) => {
+    const track = (n: number) => ({ id: `deezer-${n}`, title: `Longa ${n}`, artist: 'A', album: 'B', duration: 1, coverUrl: '', style: '', categoryId: 'web', sources: { localUrl: '' } });
+    const pages: string[] = [];
+    await page.route('**/api/search?q=longa*', (route) => {
+      const index = Number(new URL(route.request().url()).searchParams.get('index'));
+      pages.push(String(index));
+      return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ tracks: index === 0 ? [track(1), track(2)] : [track(3)], total: 3, nextIndex: index === 0 ? 2 : null, albums: [] }) });
+    });
+    await open(page);
+    await box(page).fill('longa');
+    await expect(results(page)).toBeVisible();
+    await box(page).press('Enter');
+    await expect(page.getByRole('heading', { name: 'Músicas Encontradas' })).toBeVisible();
+    await expect(page.getByText('Longa 3')).toBeVisible();
+    expect(pages).toEqual(['0', '2']);
+    // No submit button beside the box any more
+    await expect(page.getByRole('banner').getByRole('button', { name: 'Buscar', exact: true })).toHaveCount(0);
+  });
+
+  test('AC6 INV-SEARCH-06: o que se abre ou toca pela busca vira recente, por conta, com X e "Limpar buscas recentes"', async ({ page }) => {
+    await page.evaluate(() => localStorage.setItem('aurastream_recent_searches', '["termo antigo"]'));
+    await page.reload();
+    await open(page);
+    await box(page).focus();
+    await expect(recent(page)).toHaveCount(0);
+    expect(await page.evaluate(() => localStorage.getItem('aurastream_recent_searches'))).toBeNull();
+
+    // A track played from the list, then an artist opened from the full results
+    await box(page).fill('zen');
+    await results(page).getByRole('button', { name: /zen - Ao Vivo/ }).click();
+    await expect(page.getByRole('button', { name: /Abrir player expandido para zen - Ao Vivo/ })).toBeVisible();
+    await box(page).press('Enter');
+    await page.locator('section[aria-label="Artistas"]').getByRole('button', { name: 'Artista Teste' }).click();
+    await page.getByRole('banner').getByRole('button', { name: 'Buscar' }).click();
+    await box(page).fill('');
+
+    const rows = recent(page).getByRole('listitem');
+    await expect(rows).toHaveCount(2);
+    await expect(rows.nth(0)).toContainText('Artista Teste');
+    await expect(rows.nth(1)).toContainText('zen - Ao Vivo');
+    await expect(rows.nth(1).locator('img')).toHaveCount(1);
+    const keys = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('aurastream_recent_items')));
+    expect(keys).toHaveLength(1);
+    expect(keys[0]).toMatch(/^aurastream_recent_items:.+/);
+
+    await page.reload();
+    await open(page);
+    await box(page).focus();
+    await expect(rows).toHaveCount(2);
+    // A recent song plays and moves to the top; a recent artist opens its page
+    await recent(page).getByRole('button', { name: /^zen - Ao Vivo/ }).click();
+    await expect(page.getByRole('button', { name: /Abrir player expandido para zen - Ao Vivo/ })).toBeVisible();
+    await expect(rows.nth(0)).toContainText('zen - Ao Vivo');
+    await recent(page).getByRole('button', { name: /^Artista Teste/ }).click();
+    await expect(page.getByTestId('artist-page')).toBeVisible();
+    await page.getByRole('banner').getByRole('button', { name: 'Buscar' }).click();
+    await expect(rows.nth(0)).toContainText('Artista Teste');
+    await recent(page).getByRole('button', { name: 'Remover Artista Teste do histórico' }).click();
+    await expect(rows).toHaveCount(1);
+    await recent(page).getByRole('button', { name: 'Limpar buscas recentes' }).click();
+    await expect(recent(page)).toHaveCount(0);
+    await expect(grid(page)).toBeVisible();
+
+    // Tapping the song already loaded, in the full results, counts too
+    await box(page).fill('zen');
+    await box(page).press('Enter');
+    const row = page.locator('section[aria-label="Músicas Encontradas"]').getByText('zen - Ao Vivo');
+    await row.click();
+    await expect(page.getByRole('button', { name: /Abrir player expandido para zen - Ao Vivo/ })).toBeVisible();
+    await box(page).fill('');
+    await recent(page).getByRole('button', { name: 'Limpar buscas recentes' }).click();
+    await box(page).fill('zen');
+    await box(page).press('Enter');
+    await row.click();
+    await box(page).fill('');
+    await expect(rows).toHaveCount(1);
+  });
+
+  test('AC7 INV-SEARCH-07: não há fileira de gêneros e a grade continua', async ({ page }) => {
+    await open(page);
+    await expect(grid(page)).toBeVisible();
+    await expect(page.getByRole('group', { name: 'Sugestões de busca' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Alternativo 2000', exact: true })).toHaveCount(0);
+  });
+
+  test('AC8 INV-SEARCH-08: digitar, dar Enter e abrir artista não gasta busca do YouTube', async ({ page }) => {
+    await open(page);
+    await box(page).fill('artista');
+    await expect(results(page)).toBeVisible();
+    await box(page).press('Enter');
+    await page.locator('section[aria-label="Artistas"]').getByRole('button', { name: 'Artista Teste' }).click();
+    await expect(page.getByTestId('artist-page')).toBeVisible();
+    await page.waitForTimeout(500);
+    // A lookup of the shared cache is a POST with no query string; only a GET with one could spend a search
+    expect(apiRequests.filter((r) => r.startsWith('/api/resolve?'))).toEqual([]);
+  });
+});

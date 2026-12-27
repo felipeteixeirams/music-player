@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { nav, stubApi, TOP_HITS } from './fixtures';
 
 test.describe('melhorias de busca, playlists, continuação automática e letras', () => {
-  test('Busca: chips buscam na hora, histórico recente salva/remove/limpa e microfone aparece só quando suportado', async ({ page }) => {
+  test('Busca: Enter busca, o que se abre entra nas recentes, que removem e limpam, e microfone aparece só quando suportado', async ({ page }) => {
     await page.addInitScript(() => {
       const win = window as unknown as Record<string, unknown>;
       delete win.SpeechRecognition;
@@ -15,31 +15,29 @@ test.describe('melhorias de busca, playlists, continuação automática e letras
     // Unsupported SpeechRecognition hides the mic button
     await expect(page.getByRole('button', { name: 'Buscar por voz' })).toHaveCount(0);
 
-    // Tapping a genre chip submits an immediate online search and saves recent search
-    await page.getByRole('button', { name: 'Alternativo 2000', exact: true }).click();
-    await expect(page.getByText('Alternativo 2000 - Ao Vivo')).toBeVisible();
+    // Enter submits the online search; a track played from it becomes a recent search
+    const box = page.getByRole('searchbox', { name: 'Buscar' });
+    await box.fill('Alternativo 2000');
+    await box.press('Enter');
+    await page.getByText('Alternativo 2000 - Ao Vivo').click();
 
     // Clearing search reveals recent searches
     await page.getByRole('button', { name: 'Limpar busca', exact: true }).click();
-    const recentRegion = page.getByLabel('Buscas recentes');
+    const recentRegion = page.getByLabel('Buscas recentes', { exact: true });
     await expect(recentRegion).toBeVisible();
-    await expect(recentRegion.getByRole('button', { name: 'Alternativo 2000', exact: true })).toBeVisible();
-
-    // Tapping recent search triggers immediate search again
-    await recentRegion.getByRole('button', { name: 'Alternativo 2000', exact: true }).click();
-    await expect(page.getByText('Alternativo 2000 - Ao Vivo')).toBeVisible();
+    await expect(recentRegion.getByRole('button', { name: /^Alternativo 2000 - Ao Vivo/ })).toBeVisible();
 
     // Individual remove & clear
-    await page.getByRole('button', { name: 'Limpar busca', exact: true }).click();
-    await page.getByRole('button', { name: 'Remover Alternativo 2000 do histórico' }).click();
-    await expect(page.getByLabel('Buscas recentes')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Remover Alternativo 2000 - Ao Vivo do histórico' }).click();
+    await expect(page.getByLabel('Buscas recentes', { exact: true })).toHaveCount(0);
 
-    // Add another search, then clear all
-    await page.getByRole('button', { name: 'Rock', exact: true }).click();
-    await expect(page.getByText('Rock - Ao Vivo')).toBeVisible();
+    // Add another recent search, then clear all
+    await box.fill('Rock');
+    await box.press('Enter');
+    await page.getByText('Rock - Ao Vivo').click();
     await page.getByRole('button', { name: 'Limpar busca', exact: true }).click();
-    await page.getByRole('button', { name: 'Limpar', exact: true }).click();
-    await expect(page.getByLabel('Buscas recentes')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Limpar buscas recentes', exact: true }).click();
+    await expect(page.getByLabel('Buscas recentes', { exact: true })).toHaveCount(0);
   });
 
   test('Busca por voz aparece e dispara busca quando SpeechRecognition existe', async ({ page }) => {
@@ -135,7 +133,8 @@ test.describe('melhorias de busca, playlists, continuação automática e letras
 
     // Search returns 2 tracks ("Eletro - Ao Vivo", "Eletro - Acústico")
     await nav(page, 'Buscar').click();
-    await page.getByRole('button', { name: 'Rock', exact: true }).click();
+    await page.getByRole('searchbox', { name: 'Buscar' }).fill('Rock');
+    await page.getByRole('searchbox', { name: 'Buscar' }).press('Enter');
     await expect(page.getByText('Rock - Ao Vivo')).toBeVisible();
 
     // Play first track and open expanded player
