@@ -507,8 +507,8 @@
   {
    "id": "PERFIL-1",
    "titulo": "Confirmação verde ao salvar o perfil",
-   "fase": "pronto",
-   "faseDesde": "2026-12-25T18:51",
+   "fase": "integracao",
+   "faseDesde": "2026-12-27T02:57",
    "risco": "normal",
    "arquivos": [
     "src/components/ProfileSheet.tsx",
