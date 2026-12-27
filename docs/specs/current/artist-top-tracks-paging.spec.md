@@ -1,6 +1,6 @@
 # Paginação das mais tocadas do artista (ARTISTA-1)
 
-Status: **decidido em 2026-12-25, não implementado.**
+Status: **decidido em 2026-12-25, implementado em 2026-12-27** (INV-CAT-08; testes em `tests/e2e/app.spec.ts`; ainda sem teste no iPhone).
 
 Do master [Integrações de música](../../masters/music-integrations.md).
 

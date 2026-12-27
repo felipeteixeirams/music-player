@@ -32,6 +32,46 @@ export function track(id: number, title: string, artist: string, album = 'Álbum
 
 const page = (tracks: FakeTrack[], total = tracks.length, nextIndex: number | null = null) => ({ tracks, total, nextIndex });
 
+const topTrack = (n: number) => track(1000 + n, `Mais Tocada ${String(n).padStart(2, '0')}`, 'Artista Teste');
+const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => topTrack(from + i));
+
+/**
+ * The artist 1783 with 45 most played tracks in pages of 20, as the server sends them (ARTISTA-1). The second page
+ * repeats the last track of the first one. Call it after `stubApi` (the later route wins). `failOnce` is the index of a
+ * page that fails the first time it is asked. Returns the indexes asked, in order.
+ */
+export async function pagedArtistTop(target: Page, options: { failOnce?: number } = {}): Promise<number[]> {
+  const pages: Record<number, { tracks: FakeTrack[]; nextIndex: number | null }> = {
+    0: { tracks: range(1, 20), nextIndex: 20 },
+    20: { tracks: range(20, 39), nextIndex: 40 },
+    40: { tracks: range(40, 45), nextIndex: null }
+  };
+  const asked: number[] = [];
+  let failures = options.failOnce === undefined ? 0 : 1;
+  await target.route(
+    (url) => url.pathname === '/api/search' && url.searchParams.get('artist') === '1783',
+    (route) => {
+      const index = Number(new URL(route.request().url()).searchParams.get('index') ?? 0);
+      asked.push(index);
+      if (index === options.failOnce && failures > 0) {
+        failures -= 1;
+        return route.fulfill({ status: 502, contentType: 'application/json', body: '{"error":"falha"}' });
+      }
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          artist: { id: '1783', name: 'Artista Teste', pictureUrl: COVER, fans: 1234567 },
+          albums: [{ id: '777', title: 'Álbum Teste', coverUrl: COVER, year: 2001, artist: 'Artista Teste' }],
+          related: [{ id: '2222', name: 'Artista Parecido', pictureUrl: COVER, fans: 10 }],
+          top: page(pages[index].tracks, 45, pages[index].nextIndex)
+        })
+      });
+    }
+  );
+  return asked;
+}
+
 /** Top Hits has 6 tracks served in two pages of 3, to exercise pagination; the other collections have 3. */
 export const TOP_HITS = [
   track(1, 'Primeira Faixa', 'Artista Um'),

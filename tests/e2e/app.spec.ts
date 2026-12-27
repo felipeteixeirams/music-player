@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { fakeYouTube, loadedVideo, nav, openLibrary, silentClip, stubApi, TOP_HITS } from './fixtures';
+import { fakeYouTube, loadedVideo, nav, openLibrary, pagedArtistTop, silentClip, stubApi, TOP_HITS } from './fixtures';
 
 const COLLECTION_NAMES = ['Top Hits', 'Classic Rock', 'Alternative & Indie', 'Lofi Chill', 'Synthwave & Retrowave'];
 
@@ -922,5 +922,140 @@ test.describe('capas num ambiente que bloqueia o domínio do CDN', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Início' })).toBeVisible();
     await page.waitForTimeout(1200);
     expect(direct).toEqual([]);
+  });
+});
+
+test.describe('ARTISTA-1: paginação das mais tocadas do artista', () => {
+  const openArtist = async (page: Page) => {
+    await nav(page, 'Buscar').click();
+    const box = page.getByRole('searchbox', { name: 'Buscar' });
+    await box.fill('artista');
+    await box.press('Enter');
+    await page.locator('section[aria-label="Artistas"]').getByRole('button', { name: 'Artista Teste' }).click();
+    await expect(page.getByTestId('artist-page')).toBeVisible();
+  };
+  const rows = (page: Page) => page.locator('section[aria-label="Músicas mais tocadas"] h3');
+  const more = (page: Page) => page.getByRole('button', { name: 'Mostrar mais' });
+  const name = (n: number) => `Mais Tocada ${String(n).padStart(2, '0')}`;
+  const names = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => name(from + i));
+  const upcoming = async (page: Page) => {
+    await page.getByRole('button', { name: /Abrir player expandido/ }).click();
+    await page.getByRole('button', { name: 'Fila de reprodução', exact: true }).click();
+    return page.getByRole('region', { name: 'Fila de reprodução' }).locator('li');
+  };
+
+  test('AC1 INV-CAT-08: a página abre com 5 músicas, pedindo só a primeira página', async ({ page }) => {
+    const asked = await pagedArtistTop(page);
+    await openArtist(page);
+    await expect(rows(page)).toHaveText(names(1, 5));
+    expect([...new Set(asked)]).toEqual([0]);
+  });
+
+  test('AC2 INV-CAT-08: "Mostrar mais" mostra 10 a mais e só busca a página seguinte quando as buscadas não bastam', async ({ page }) => {
+    const asked = await pagedArtistTop(page);
+    const lookedUp: string[] = [];
+    page.on('request', (request) => {
+      if (request.method() !== 'POST' || new URL(request.url()).pathname !== '/api/resolve') return;
+      lookedUp.push(...(request.postDataJSON()?.lookup ?? []).map((item: { id: string }) => item.id));
+    });
+    await openArtist(page);
+
+    await more(page).click();
+    await expect(rows(page)).toHaveText(names(1, 15));
+    expect(asked.filter((index) => index > 0)).toEqual([]);
+
+    await more(page).click();
+    await expect(rows(page)).toHaveText(names(1, 25));
+    expect(asked.filter((index) => index > 0)).toEqual([20]);
+
+    await more(page).click();
+    await expect(rows(page)).toHaveText(names(1, 35));
+    expect(asked.filter((index) => index > 0)).toEqual([20]);
+
+    // Every track fetched is looked up in the shared cache, also the ones beyond the first 40 rows
+    await more(page).click();
+    await expect.poll(() => lookedUp).toContain('deezer-1045');
+  });
+
+  test('AC3 INV-CAT-08: no fim o botão some e a música repetida entre páginas aparece uma vez', async ({ page }) => {
+    await pagedArtistTop(page);
+    await openArtist(page);
+    for (const count of [15, 25, 35, 45]) {
+      await more(page).click();
+      await expect(rows(page)).toHaveCount(count);
+    }
+    await expect(rows(page)).toHaveText(names(1, 45));
+    await expect(more(page)).toHaveCount(0);
+  });
+
+  test('AC3 INV-CAT-08: artista com até 5 músicas não mostra o botão', async ({ page }) => {
+    await openArtist(page);
+    await expect(rows(page)).toHaveCount(3);
+    await expect(more(page)).toHaveCount(0);
+  });
+
+  test('AC4 INV-CAT-08: falha na página seguinte mantém a lista, avisa e deixa tentar de novo', async ({ page }) => {
+    const asked = await pagedArtistTop(page, { failOnce: 20 });
+    await openArtist(page);
+    await more(page).click();
+    await more(page).click();
+    await expect(page.getByRole('alert')).toContainText('Não foi possível carregar mais músicas');
+    await expect(rows(page)).toHaveText(names(1, 15));
+
+    await more(page).click();
+    await expect(rows(page)).toHaveText(names(1, 25));
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    expect(asked.filter((index) => index > 0)).toEqual([20, 20]);
+  });
+
+  test('AC5 INV-CAT-08: Reproduzir usa as 20 da primeira página, com 5 na tela', async ({ page }) => {
+    await pagedArtistTop(page);
+    await openArtist(page);
+    await expect(rows(page)).toHaveCount(5);
+    await page.getByRole('button', { name: 'Reproduzir', exact: true }).click();
+    const queue = await upcoming(page);
+    await expect(queue).toHaveCount(19);
+    await expect(queue.last()).toContainText(name(20));
+  });
+
+  test('AC5 INV-CAT-08: Aleatório usa as 20 da primeira página, mesmo com mais já buscadas', async ({ page }) => {
+    await pagedArtistTop(page);
+    await openArtist(page);
+    await more(page).click();
+    await more(page).click();
+    await expect(rows(page)).toHaveCount(25);
+    // A fixed draw: the 11th of the 20 (with the 39 fetched it would be the 20th of them)
+    await page.evaluate(() => { Math.random = () => 0.5; });
+    await page.getByRole('button', { name: 'Aleatório' }).click();
+    await expect(page.getByRole('button', { name: new RegExp(`Abrir player expandido para ${name(11)}`) })).toBeVisible();
+    const queue = await upcoming(page);
+    await expect(queue).toHaveCount(9);
+    await expect(queue.last()).toContainText(name(20));
+  });
+
+  test('AC6 INV-CAT-08: tocar numa música segue a lista buscada até ali, começando nela', async ({ page }) => {
+    await pagedArtistTop(page);
+    await openArtist(page);
+    await more(page).click();
+    await more(page).click();
+    await expect(rows(page)).toHaveCount(25);
+    await page.getByRole('heading', { name: name(18) }).click();
+    await expect(page.getByRole('button', { name: new RegExp(`Abrir player expandido para ${name(18)}`) })).toBeVisible();
+    const queue = await upcoming(page);
+    await expect(queue).toHaveCount(21);
+    await expect(queue.first()).toContainText(name(19));
+    await expect(queue.last()).toContainText(name(39));
+  });
+
+  test('AC7 INV-CAT-08: álbuns, artistas semelhantes e a rádio seguem iguais depois de mostrar mais', async ({ page }) => {
+    await pagedArtistTop(page);
+    await openArtist(page);
+    await more(page).click();
+    await more(page).click();
+    await expect(rows(page)).toHaveCount(25);
+    await expect(page.locator('section[aria-label="Álbuns"]').getByRole('button')).toHaveCount(1);
+    await expect(page.locator('section[aria-label="Artistas semelhantes"]').getByRole('button', { name: 'Artista Parecido' })).toBeVisible();
+    await page.getByRole('button', { name: 'Iniciar rádio de Artista Teste' }).click();
+    await expect(page.getByRole('button', { name: /Abrir player expandido para Faixa do Rádio do Artista/ })).toBeVisible();
   });
 });
