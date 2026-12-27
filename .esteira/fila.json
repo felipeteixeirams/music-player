@@ -700,8 +700,8 @@
   {
    "id": "BUSCA-1",
    "titulo": "Busca enquanto digita, com recentes com foto",
-   "fase": "pronto",
-   "faseDesde": "2026-12-25T19:59",
+   "fase": "aguardando_humano",
+   "faseDesde": "2026-12-27T03:54",
    "risco": "alto",
    "arquivos": [
     "src/App.tsx",
@@ -723,10 +723,11 @@
    ],
    "spec": "docs/specs/current/search-as-you-type.spec.md",
    "dep": null,
-   "obs": "",
+   "obs": "Código em feat/BUSCA-1 (de78b08, local), testes e lint ok, sem revisão ainda. A conferência de escopo achou asserções removidas em tests/e2e/improvements.spec.ts (teste dos chips de gênero, que a spec removeu). Pergunta: a mudança no teste é intencional? Recomendo sim.",
    "resultado": null,
    "frente": "Catálogo",
-   "validar": true
+   "validar": true,
+   "bloqueio": "decisao"
   }
  ]
 }
