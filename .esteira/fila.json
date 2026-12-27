@@ -568,7 +568,7 @@
   {
    "id": "ARTISTA-1",
    "titulo": "Paginar as mais tocadas na página do artista",
-   "fase": "integracao",
+   "fase": "entregue",
    "faseDesde": "2026-12-27T03:10",
    "risco": "alto",
    "arquivos": [
@@ -581,10 +581,22 @@
    ],
    "spec": "docs/specs/current/artist-top-tracks-paging.spec.md",
    "dep": null,
-   "obs": "",
-   "resultado": null,
+   "obs": "P3: falta teste de troca de artista/toque duplo; roteiro do iPhone não cita o 'Mostrar mais'.",
+   "resultado": {
+    "passou": true,
+    "o_que": "Página do artista abre com 5 mais tocadas e 'Mostrar mais' acrescenta 10 (14c6cdd). Sem SQL.",
+    "evidencia": "14c6cdd: npm test 593 passam, 0 falhas; lint limpo; e2e 270 passam, 3 falhas instáveis (playlist-suggestions:4, podcasts:199, podcasts:97 passa 4/4 isolado); check-bundle ok; revisão aprovada",
+    "naoExercitado": [
+     "iPhone e tela real",
+     "paginação contra o Deezer real",
+     "trocar de artista com a busca em andamento",
+     "toques repetidos durante o carregamento",
+     "página só com repetidas ou vazia"
+    ]
+   },
    "frente": "Catálogo",
-   "validar": true
+   "validar": true,
+   "validacao": "pendente"
   },
   {
    "id": "AJUSTES-1",
