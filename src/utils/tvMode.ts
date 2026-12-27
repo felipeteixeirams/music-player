@@ -17,6 +17,10 @@ const SMART_TV_UA_RE =
 
 export const isSmartTvUserAgent = (userAgent: string): boolean => SMART_TV_UA_RE.test(userAgent);
 
+/** The TV mode is only offered (and a saved choice only obeyed) on a TV browser or on a large landscape window. */
+export const isTvModeOffered = ({ userAgent, width, height }: { userAgent: string; width: number; height: number }): boolean =>
+  isSmartTvUserAgent(userAgent) || (width >= 900 && height >= 600 && width > height);
+
 export interface LightweightGraphicsInput {
   preference: TvModePreference;
   userAgent: string;
@@ -36,8 +40,10 @@ export const shouldUseLightweightGraphics = ({
   reducedMotion,
   deviceMemory
 }: LightweightGraphicsInput): boolean => {
-  if (preference === 'on') return true;
-  if (preference === 'off') return false;
+  // A choice saved where the option is not shown (an old "on" on a phone) is ignored: it goes as automatic
+  const choice = isTvModeOffered({ userAgent, width, height }) ? preference : 'auto';
+  if (choice === 'on') return true;
+  if (choice === 'off') return false;
   if (isSmartTvUserAgent(userAgent)) return true;
   if (reducedMotion) return true;
   const isLargeLandscape = width >= 900 && width > height;
@@ -69,6 +75,11 @@ export function evaluateTvMode(preference: TvModePreference = readTvModePreferen
     reducedMotion,
     deviceMemory: typeof nav.deviceMemory === 'number' ? nav.deviceMemory : undefined
   });
+}
+
+export function isTvModeOfferedHere(): boolean {
+  if (typeof window === 'undefined') return false;
+  return isTvModeOffered({ userAgent: window.navigator.userAgent ?? '', width: window.innerWidth, height: window.innerHeight });
 }
 
 export function applyTvMode(active: boolean): void {

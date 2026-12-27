@@ -117,6 +117,7 @@ test('INV-POD-03: o episódio guarda onde a pessoa parou, mostra o progresso na 
   await page.getByRole('button', { name: /Despertar Zen/ }).click();
   await page.getByRole('button', { name: /^Continuar: Palestra Três/ }).click();
   await page.getByRole('button', { name: 'Abrir ajustes' }).click();
+  await page.getByRole('button', { name: 'Ajuda e sobre' }).click();
   await page.getByRole('button', { name: 'Diagnóstico de reprodução' }).click();
   await expect(page.getByTestId('playback-log')).toContainText(/episódio retomado em 1[2-9] s/);
 });

@@ -61,6 +61,7 @@ test.describe('TV e telas horizontais (paisagem)', () => {
 
     // Ajustes permite desligar/ligar manualmente o modo TV
     await page.getByRole('button', { name: 'Abrir ajustes' }).click();
+    await page.getByRole('button', { name: /^Aparência/ }).click();
     const group = page.getByRole('radiogroup', { name: 'Modo TV e desempenho' });
     await expect(group).toBeVisible();
     await group.getByRole('radio', { name: 'Desativado', exact: true }).click();

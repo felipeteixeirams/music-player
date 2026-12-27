@@ -247,6 +247,7 @@ test('INV-UI-01: carrosséis e listas não mostram o total de faixas', async ({ 
 
 test('o menu de ajustes abre o gerenciador de cache', async ({ page }) => {
   await page.getByRole('button', { name: 'Abrir ajustes' }).click();
+  await page.getByRole('button', { name: /^Armazenamento/ }).click();
   await page.getByRole('button', { name: /Gerenciar cache local/ }).click();
   await expect(page.getByText('Gerenciamento de Cache')).toBeVisible();
 });
@@ -467,6 +468,7 @@ test.describe('cota diária de faixas novas', () => {
     await stubApi(page, { usedToday: 12 });
     await page.reload();
     await page.getByRole('button', { name: 'Abrir ajustes' }).click();
+    await page.getByRole('button', { name: /^Armazenamento/ }).click();
     await expect(page.getByTestId('daily-usage')).toHaveText('Faixas novas hoje: 12 de 30');
   });
 
@@ -485,12 +487,14 @@ test('INV-UI-04: Ajustes > Aparência troca o esquema e lembra a escolha', async
   await page.goto('/');
   const root = page.locator('html');
   await page.getByRole('button', { name: 'Abrir ajustes' }).click();
+  await page.getByRole('button', { name: /^Aparência/ }).click();
   const group = page.getByRole('radiogroup', { name: 'Aparência' });
   await group.getByRole('radio', { name: 'Claro' }).click();
   await expect(root).toHaveClass(/scheme-light/);
   await page.reload();
   await expect(root).toHaveClass(/scheme-light/);
   await page.getByRole('button', { name: 'Abrir ajustes' }).click();
+  await page.getByRole('button', { name: /^Aparência/ }).click();
   await page.getByRole('radiogroup', { name: 'Aparência' }).getByRole('radio', { name: 'Escuro' }).click();
   await expect(root).not.toHaveClass(/scheme-light/);
 });
@@ -647,9 +651,15 @@ test('INV-UI-08: Ajustes é uma tela com seções (conta, tema, armazenamento, a
   await page.goto('/');
   await page.getByRole('button', { name: 'Abrir ajustes' }).click();
   const dialog = page.getByRole('dialog', { name: 'Ajustes' });
-  for (const name of ['Conta', 'Tema', 'Armazenamento e dados', 'Ajuda', 'Sobre']) {
-    await expect(dialog.getByRole('region', { name })).toBeVisible();
+  // Each section is on the page of its category (INV-UI-22); the account stays on the first screen
+  await expect(dialog.getByRole('region', { name: 'Conta' })).toBeVisible();
+  for (const [category, regions] of [[/^Aparência/, ['Tema']], [/^Armazenamento/, ['Armazenamento e dados']]] as const) {
+    await dialog.getByRole('button', { name: category }).click();
+    for (const name of regions) await expect(dialog.getByRole('region', { name })).toBeVisible();
+    await dialog.getByRole('button', { name: 'Voltar para Ajustes' }).click();
   }
+  await dialog.getByRole('button', { name: 'Ajuda e sobre' }).click();
+  for (const name of ['Ajuda', 'Sobre']) await expect(dialog.getByRole('region', { name })).toBeVisible();
   await expect(page.getByTestId('app-version')).not.toBeEmpty();
   await expect(page.getByTestId('session-code')).not.toBeEmpty();
   await page.getByRole('button', { name: 'Fechar ajustes' }).click();
@@ -661,6 +671,9 @@ test.describe('painel de administrador', () => {
     await stubApi(page);
     await page.goto('/');
     await page.getByRole('button', { name: 'Abrir ajustes' }).click();
+    await expect(page.getByRole('button', { name: 'Ajuda e sobre' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Administração' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Ajuda e sobre' }).click();
     await expect(page.getByTestId('app-version')).toBeVisible();
     await expect(page.getByRole('region', { name: 'Administração' })).toHaveCount(0);
   });
@@ -669,6 +682,7 @@ test.describe('painel de administrador', () => {
     await stubApi(page, { admin: true });
     await page.goto('/');
     await page.getByRole('button', { name: 'Abrir ajustes' }).click();
+    await page.getByRole('button', { name: 'Administração' }).click();
     await page.getByRole('button', { name: 'Painel de administrador' }).click();
     const panel = page.getByRole('dialog', { name: 'Administração' });
     await expect(page.getByTestId('admin-youtube')).toContainText('Suspensa (quota)');
@@ -692,6 +706,7 @@ test.describe('painel de administrador', () => {
     await stubApi(page, { admin: true });
     await page.goto('/');
     await page.getByRole('button', { name: 'Abrir ajustes' }).click();
+    await page.getByRole('button', { name: 'Administração' }).click();
     await page.getByRole('button', { name: 'Painel de administrador' }).click();
     const panel = page.getByRole('dialog', { name: 'Administração' });
     const section = panel.getByRole('region', { name: 'Frequência e Usuários Ativos' });
@@ -726,6 +741,7 @@ test.describe('painel de administrador', () => {
     await stubApi(page, { admin: true });
     await page.goto('/');
     await page.getByRole('button', { name: 'Abrir ajustes' }).click();
+    await page.getByRole('button', { name: 'Administração' }).click();
     await page.getByRole('button', { name: 'Laboratório de segundo plano' }).click();
     const lab = page.getByRole('dialog', { name: 'Laboratório de segundo plano' });
     await expect(lab.getByRole('button', { name: /^A · Rádio/ })).toBeVisible();
@@ -1057,5 +1073,138 @@ test.describe('ARTISTA-1: paginação das mais tocadas do artista', () => {
     await expect(page.locator('section[aria-label="Artistas semelhantes"]').getByRole('button', { name: 'Artista Parecido' })).toBeVisible();
     await page.getByRole('button', { name: 'Iniciar rádio de Artista Teste' }).click();
     await expect(page.getByRole('button', { name: /Abrir player expandido para Faixa do Rádio do Artista/ })).toBeVisible();
+  });
+});
+
+test.describe('Ajustes por categorias', () => {
+  const open = async (page: import('@playwright/test').Page) => {
+    await page.getByRole('button', { name: 'Abrir ajustes' }).click();
+    return page.getByRole('dialog', { name: 'Ajustes' });
+  };
+  const category = (dialog: import('@playwright/test').Locator, name: string) => dialog.getByRole('button', { name: new RegExp(`^${name}`) });
+  const rows = (dialog: import('@playwright/test').Locator) => dialog.locator('[data-settings-row]');
+  const back = (dialog: import('@playwright/test').Locator) => dialog.getByRole('button', { name: 'Voltar para Ajustes' });
+
+  for (const admin of [false, true]) {
+    test(`INV-UI-22 AC1: a primeira tela mostra só as categorias e cabe sem rolar no iPhone 11${admin ? ' (administrador)' : ''}`, async ({ page }) => {
+      await stubApi(page, { admin, usedToday: 12 });
+      await page.goto('/');
+      const dialog = await open(page);
+      // O iPhone 11: recorte em cima e indicador de início embaixo
+      await page.evaluate(() => {
+        document.documentElement.style.setProperty('--safe-top', '48px');
+        document.documentElement.style.setProperty('--safe-bottom', '34px');
+      });
+      const names = ['Aparência', 'Reprodução', 'Armazenamento', 'Ajuda e sobre', ...(admin ? ['Administração'] : []), 'Sair'];
+      await expect(rows(dialog)).toHaveCount(names.length);
+      for (const [index, name] of names.entries()) await expect(rows(dialog).nth(index)).toContainText(name);
+      await expect(dialog.getByRole('region', { name: 'Conta' })).toBeVisible();
+      for (const test of ['playback-log', 'app-version', 'session-code', 'daily-usage']) await expect(dialog.getByTestId(test)).toHaveCount(0);
+      await expect(dialog.getByRole('radio')).toHaveCount(0);
+      await expect(dialog.getByRole('switch')).toHaveCount(0);
+      expect(await dialog.evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true);
+    });
+  }
+
+  test('INV-UI-22 AC2: cada categoria abre a sua página e volta para Ajustes; as linhas mostram o valor atual', async ({ page }) => {
+    await stubApi(page, { usedToday: 12 });
+    await page.goto('/');
+    const dialog = await open(page);
+    await expect(category(dialog, 'Aparência')).toContainText('Automático');
+    await expect(category(dialog, 'Armazenamento')).toContainText('12 de 30');
+    for (const name of ['Aparência', 'Reprodução', 'Armazenamento', 'Ajuda e sobre']) {
+      await category(dialog, name).click();
+      await expect(dialog.getByRole('heading', { level: 2, name })).toBeVisible();
+      await back(dialog).click();
+      await expect(dialog.getByRole('heading', { level: 2, name: 'Ajustes' })).toBeVisible();
+    }
+    await category(dialog, 'Aparência').click();
+    await dialog.getByRole('radio', { name: 'Clássico Azul' }).click();
+    await back(dialog).click();
+    await expect(category(dialog, 'Aparência')).toContainText('Clássico Azul');
+    // Fechar numa página e reabrir começa na primeira tela
+    await category(dialog, 'Reprodução').click();
+    await dialog.getByRole('button', { name: 'Fechar ajustes' }).click();
+    await open(page);
+    await expect(dialog.getByRole('heading', { level: 2, name: 'Ajustes' })).toBeVisible();
+  });
+
+  test('INV-UI-22 AC3: cada página tem os seus itens', async ({ page }) => {
+    await stubApi(page, { admin: true, usedToday: 12 });
+    await page.goto('/');
+    const dialog = await open(page);
+    await category(dialog, 'Aparência').click();
+    await expect(dialog.getByRole('radiogroup', { name: 'Tema' })).toBeVisible();
+    await expect(dialog.getByRole('radiogroup', { name: 'Aparência' })).toBeVisible();
+    await back(dialog).click();
+    await category(dialog, 'Reprodução').click();
+    await expect(dialog.getByRole('switch', { name: 'Reprodução automática' })).toBeVisible();
+    await expect(dialog.getByText('músicas parecidas continuam tocando')).toBeVisible();
+    await back(dialog).click();
+    await category(dialog, 'Armazenamento').click();
+    await expect(dialog.getByRole('button', { name: 'Gerenciar cache local' })).toBeVisible();
+    await expect(dialog.getByTestId('daily-usage')).toHaveText('Faixas novas hoje: 12 de 30');
+    await back(dialog).click();
+    await category(dialog, 'Ajuda e sobre').click();
+    await expect(dialog.getByRole('button', { name: 'Diagnóstico de reprodução' })).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Enviar feedback' })).toBeVisible();
+    await expect(dialog.getByRole('button', { name: /instala/i })).toBeVisible();
+    await expect(dialog.getByTestId('app-version')).not.toBeEmpty();
+    await expect(dialog.getByTestId('session-code')).not.toBeEmpty();
+  });
+
+  test('INV-UI-22 AC6: as linhas têm o mesmo desenho, seta só quando abrem algo e nenhum divisor sobrando', async ({ page }) => {
+    await stubApi(page, { usedToday: 12 });
+    await page.goto('/');
+    const dialog = await open(page);
+    const chevrons = () =>
+      rows(dialog).evaluateAll((all) => all.map((row) => [row.querySelector('[data-row-label]')!.textContent, Boolean(row.querySelector('[data-row-chevron]'))]));
+    const check = async () => {
+      // Toda linha tem ícone e rótulo
+      expect(await rows(dialog).evaluateAll((all) => all.every((row) => row.querySelector('svg') && row.querySelector('[data-row-label]')))).toBe(true);
+      // Nenhum filho vazio ou escondido numa lista: era o que deixava o divisor sobrando
+      expect(
+        await dialog.locator('.divide-y').evaluateAll((lists) => lists.every((list) => [...list.children].every((child) => (child as HTMLElement).offsetHeight > 0)))
+      ).toBe(true);
+    };
+    await check();
+    expect((await chevrons()).map(([, chevron]) => chevron)).toEqual([true, true, true, true, false]);
+    await category(dialog, 'Armazenamento').click();
+    await check();
+    expect(await chevrons()).toEqual([['Gerenciar cache local', true], ['Faixas novas hoje: 12 de 30', false]]);
+    await back(dialog).click();
+    await category(dialog, 'Ajuda e sobre').click();
+    await check();
+    expect((await chevrons()).filter(([, chevron]) => !chevron).map(([label]) => label)).toEqual(['Versão', 'Sessão']);
+  });
+
+  test('INV-UI-23 AC4 AC5: no celular o Modo TV não aparece e um "Ativado" antigo deixa de valer', async ({ page }) => {
+    await stubApi(page);
+    await page.addInitScript(() => localStorage.setItem('aurastream_tv_mode', 'on'));
+    await page.goto('/');
+    await expect(page.getByRole('heading', { level: 1, name: 'Início' })).toBeVisible();
+    await expect(page.locator('html')).not.toHaveClass(/tv-perf/);
+    const dialog = await open(page);
+    await category(dialog, 'Aparência').click();
+    await expect(dialog.getByRole('radiogroup', { name: 'Tema' })).toBeVisible();
+    const tv = dialog.getByRole('radiogroup', { name: 'Modo TV e desempenho' });
+    await expect(tv).toHaveCount(0);
+    // Janela deitada e grande: aparece, e a escolha guardada volta a valer
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await expect(tv.getByRole('radio', { name: 'Ativado', exact: true })).toHaveAttribute('aria-checked', 'true');
+    await expect(page.locator('html')).toHaveClass(/tv-perf/);
+    // Deitada mas baixa: some
+    await page.setViewportSize({ width: 1000, height: 550 });
+    await expect(tv).toHaveCount(0);
+    await expect(page.locator('html')).not.toHaveClass(/tv-perf/);
+  });
+
+  test('INV-ADMIN-01 AC7: a categoria Administração é só do administrador e leva ao painel e ao laboratório', async ({ page }) => {
+    await stubApi(page, { admin: true });
+    await page.goto('/');
+    const dialog = await open(page);
+    await category(dialog, 'Administração').click();
+    await expect(dialog.getByRole('button', { name: 'Painel de administrador' })).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Laboratório de segundo plano' })).toBeVisible();
   });
 });

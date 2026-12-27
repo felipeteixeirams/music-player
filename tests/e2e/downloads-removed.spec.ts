@@ -55,6 +55,7 @@ test('INV-UI-02: sem rede o aviso não promete tocar do cache, e o gerenciador d
   await page.context().setOffline(false);
 
   await page.getByRole('button', { name: 'Abrir ajustes' }).click();
+  await page.getByRole('button', { name: /^Armazenamento/ }).click();
   await page.getByRole('button', { name: /Gerenciar cache local/ }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByText('Capas e arquivos do app, para abrir mais rápido')).toBeVisible();
