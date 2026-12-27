@@ -732,7 +732,7 @@
   {
    "id": "BUILD-1",
    "titulo": "Autorizar os scripts de instalação (allowScripts) e tirar o aviso do build",
-   "fase": "integracao",
+   "fase": "entregue",
    "faseDesde": "2026-12-27T03:59",
    "risco": "normal",
    "arquivos": [
@@ -744,9 +744,19 @@
    ],
    "spec": "docs/specs/current/install-scripts.spec.md",
    "dep": null,
-   "obs": "Prioridade baixa (usuário, 2026-12-27): fim da fila. Registrar allowScripts no package.json para esbuild 0.28.2, esbuild 0.27.0 (dev, via @vercel/node) e protobufjs 7.6.6 (npm install-scripts ls/approve). Feito quando npm ci, build e testes seguem iguais e o aviso some. O aviso \"Unknown env config cache-dir\" não vem do repositório (hipótese: variável no painel da Vercel) e fica fora.",
-   "resultado": null,
-   "frente": "Publicação"
+   "obs": "Prioridade baixa (usuário, 2026-12-27): fim da fila. Registrar allowScripts no package.json para esbuild 0.28.2, esbuild 0.27.0 (dev, via @vercel/node) e protobufjs 7.6.6 (npm install-scripts ls/approve). Feito quando npm ci, build e testes seguem iguais e o aviso some. O aviso \"Unknown env config cache-dir\" não vem do repositório (hipótese: variável no painel da Vercel) e fica fora. | Anterior ao cartão: npm ci falha com npm 11.21.3 e 12.2.3 (lock desatualizado, sem dependências opcionais de outras plataformas); AGENTS.md pede npm ci sem flags. Sugere cartão para regenerar o lock.",
+   "resultado": {
+    "passou": true,
+    "o_que": "allowScripts para esbuild e protobufjs no package.json (dd6f40b).",
+    "evidencia": "dd6f40b: npm ci ok (npm 10.9.9); npm test 595 passam, 0 falhas; lint e check-bundle ok; com npm 11/12 o npm install não avisa mais; revisão aprovada",
+    "naoExercitado": [
+     "log do build na Vercel (AC1)",
+     "e2e",
+     "teste automatizado de allowScripts"
+    ]
+   },
+   "frente": "Publicação",
+   "validacao": "pendente"
   }
  ]
 }
