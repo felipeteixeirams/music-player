@@ -507,7 +507,7 @@
   {
    "id": "PERFIL-1",
    "titulo": "Confirmação verde ao salvar o perfil",
-   "fase": "integracao",
+   "fase": "entregue",
    "faseDesde": "2026-12-27T02:57",
    "risco": "normal",
    "arquivos": [
@@ -519,10 +519,21 @@
    ],
    "spec": "docs/specs/current/profile-saved-feedback.spec.md",
    "dep": null,
-   "obs": "Opções: botão fica verde (recomendada), mensagem verde, ou fechar a folha e avisar. O usuário decide depois de mandar a captura do Spotify.",
-   "resultado": null,
+   "obs": "Opções: botão fica verde (recomendada), mensagem verde, ou fechar a folha e avisar. O usuário decide depois de mandar a captura do Spotify. | P3 anterior ao cartão: na 1ª gravação, o que se digita durante o envio se perde.",
+   "resultado": {
+    "passou": true,
+    "o_que": "Botão '✓ Salvo' verde ao salvar o perfil (890b5c2). Sem SQL.",
+    "evidencia": "890b5c2: npm test 593 passam, 0 falhas; lint limpo; e2e 262 passam, 2 falhas já existentes; check-bundle ok; revisão aprovada",
+    "naoExercitado": [
+     "iPhone (PWA e Safari)",
+     "leitor de tela real",
+     "contraste do verde nos temas claro e escuro",
+     "estado verde pelo fluxo de convite"
+    ]
+   },
    "frente": "Perfil",
-   "validar": true
+   "validar": true,
+   "validacao": "pendente"
   },
   {
    "id": "LOGIN-2",
