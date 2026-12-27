@@ -1263,6 +1263,15 @@ test.describe('BUSCA-1: busca enquanto digita', () => {
       await expect(row).toContainText(type);
       await expect(row.locator('img')).toHaveCount(1);
     }
+
+    // A show and an album open from the list, and the way back returns to it
+    await results(page).getByRole('button', { name: /Despertar Zen/ }).click();
+    await expect(page.getByTestId('podcast-page')).toBeVisible();
+    await page.getByRole('banner').getByRole('button', { name: 'Buscar' }).click();
+    await results(page).getByRole('button', { name: /Summer Eletrohits 2020/ }).click();
+    await expect(page.getByTestId('album-page')).toBeVisible();
+    await page.getByRole('banner').getByRole('button', { name: 'Buscar' }).click();
+    await expect(results(page)).toBeVisible();
   });
 
   test('AC3 INV-SEARCH-03: a resposta de um texto que já mudou é ignorada e o mesmo texto não é pedido de novo', async ({ page }) => {
@@ -1352,6 +1361,14 @@ test.describe('BUSCA-1: busca enquanto digita', () => {
     await open(page);
     await box(page).focus();
     await expect(rows).toHaveCount(2);
+    // A recent song plays and moves to the top; a recent artist opens its page
+    await recent(page).getByRole('button', { name: /^zen - Ao Vivo/ }).click();
+    await expect(page.getByRole('button', { name: /Abrir player expandido para zen - Ao Vivo/ })).toBeVisible();
+    await expect(rows.nth(0)).toContainText('zen - Ao Vivo');
+    await recent(page).getByRole('button', { name: /^Artista Teste/ }).click();
+    await expect(page.getByTestId('artist-page')).toBeVisible();
+    await page.getByRole('banner').getByRole('button', { name: 'Buscar' }).click();
+    await expect(rows.nth(0)).toContainText('Artista Teste');
     await recent(page).getByRole('button', { name: 'Remover Artista Teste do histórico' }).click();
     await expect(rows).toHaveCount(1);
     await recent(page).getByRole('button', { name: 'Limpar buscas recentes' }).click();
