@@ -701,7 +701,7 @@
    "id": "BUSCA-1",
    "titulo": "Busca enquanto digita, com recentes com foto",
    "fase": "pronto",
-   "faseDesde": "2026-12-25T19:59",
+   "faseDesde": "2026-12-27T04:13",
    "risco": "alto",
    "arquivos": [
     "src/App.tsx",
@@ -723,10 +723,58 @@
    ],
    "spec": "docs/specs/current/search-as-you-type.spec.md",
    "dep": null,
-   "obs": "",
+   "obs": "Código em feat/BUSCA-1 (de78b08, local), testes e lint ok, sem revisão ainda. A conferência de escopo achou asserções removidas em tests/e2e/improvements.spec.ts (teste dos chips de gênero, que a spec removeu). Pergunta: a mudança no teste é intencional? Recomendo sim. | 2026-12-27: usuário confirmou que a retirada das asserções é intencional, exigindo teste do item recente (abrir, X, Limpar); autorizou guardar feat/BUSCA-1 no remoto, sem ir para a main.",
    "resultado": null,
    "frente": "Catálogo",
    "validar": true
+  },
+  {
+   "id": "BUILD-1",
+   "titulo": "Autorizar os scripts de instalação (allowScripts) e tirar o aviso do build",
+   "fase": "entregue",
+   "faseDesde": "2026-12-27T03:59",
+   "risco": "normal",
+   "arquivos": [
+    "package.json",
+    "package-lock.json",
+    "docs/masters/accounts-and-data.md",
+    "docs/README.md",
+    "docs/specs/current/install-scripts.spec.md"
+   ],
+   "spec": "docs/specs/current/install-scripts.spec.md",
+   "dep": null,
+   "obs": "Prioridade baixa (usuário, 2026-12-27): fim da fila. Registrar allowScripts no package.json para esbuild 0.28.2, esbuild 0.27.0 (dev, via @vercel/node) e protobufjs 7.6.6 (npm install-scripts ls/approve). Feito quando npm ci, build e testes seguem iguais e o aviso some. O aviso \"Unknown env config cache-dir\" não vem do repositório (hipótese: variável no painel da Vercel) e fica fora. | Anterior ao cartão: npm ci falha com npm 11.21.3 e 12.2.3 (lock desatualizado, sem dependências opcionais de outras plataformas); AGENTS.md pede npm ci sem flags. Sugere cartão para regenerar o lock.",
+   "resultado": {
+    "passou": true,
+    "o_que": "allowScripts para esbuild e protobufjs no package.json (dd6f40b).",
+    "evidencia": "dd6f40b: npm ci ok (npm 10.9.9); npm test 595 passam, 0 falhas; lint e check-bundle ok; com npm 11/12 o npm install não avisa mais; revisão aprovada",
+    "naoExercitado": [
+     "log do build na Vercel (AC1)",
+     "e2e",
+     "teste automatizado de allowScripts"
+    ]
+   },
+   "frente": "Publicação",
+   "validacao": "pendente"
+  },
+  {
+   "id": "NPM-1",
+   "titulo": "npm ci falha com npm 11 e 12",
+   "fase": "pronto",
+   "faseDesde": "2026-12-27T04:12",
+   "risco": "normal",
+   "arquivos": [
+    "package.json",
+    "package-lock.json",
+    "docs/masters/accounts-and-data.md",
+    "docs/README.md",
+    "docs/specs/current/npm-lockfile.spec.md"
+   ],
+   "spec": "docs/specs/current/npm-lockfile.spec.md",
+   "dep": null,
+   "obs": "",
+   "resultado": null,
+   "frente": "Publicação"
   }
  ]
 }
