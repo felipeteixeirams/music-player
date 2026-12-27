@@ -772,8 +772,8 @@
   {
    "id": "NPM-1",
    "titulo": "npm ci falha com npm 11 e 12",
-   "fase": "pronto",
-   "faseDesde": "2026-12-27T04:12",
+   "fase": "integracao",
+   "faseDesde": "2026-12-27T04:45",
    "risco": "normal",
    "arquivos": [
     "package.json",
