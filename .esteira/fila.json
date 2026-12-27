@@ -700,8 +700,8 @@
   {
    "id": "BUSCA-1",
    "titulo": "Busca enquanto digita, com recentes com foto",
-   "fase": "aguardando_humano",
-   "faseDesde": "2026-12-27T03:54",
+   "fase": "pronto",
+   "faseDesde": "2026-12-27T04:13",
    "risco": "alto",
    "arquivos": [
     "src/App.tsx",
@@ -723,11 +723,10 @@
    ],
    "spec": "docs/specs/current/search-as-you-type.spec.md",
    "dep": null,
-   "obs": "Código em feat/BUSCA-1 (de78b08, local), testes e lint ok, sem revisão ainda. A conferência de escopo achou asserções removidas em tests/e2e/improvements.spec.ts (teste dos chips de gênero, que a spec removeu). Pergunta: a mudança no teste é intencional? Recomendo sim.",
+   "obs": "Código em feat/BUSCA-1 (de78b08, local), testes e lint ok, sem revisão ainda. A conferência de escopo achou asserções removidas em tests/e2e/improvements.spec.ts (teste dos chips de gênero, que a spec removeu). Pergunta: a mudança no teste é intencional? Recomendo sim. | 2026-12-27: usuário confirmou que a retirada das asserções é intencional, exigindo teste do item recente (abrir, X, Limpar); autorizou guardar feat/BUSCA-1 no remoto, sem ir para a main.",
    "resultado": null,
    "frente": "Catálogo",
-   "validar": true,
-   "bloqueio": "decisao"
+   "validar": true
   },
   {
    "id": "BUILD-1",
