@@ -568,8 +568,8 @@
   {
    "id": "ARTISTA-1",
    "titulo": "Paginar as mais tocadas na página do artista",
-   "fase": "pronto",
-   "faseDesde": "2026-12-25T19:33",
+   "fase": "integracao",
+   "faseDesde": "2026-12-27T03:10",
    "risco": "alto",
    "arquivos": [
     "src/components/ArtistScreen.tsx",
