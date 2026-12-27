@@ -601,7 +601,7 @@
   {
    "id": "AJUSTES-1",
    "titulo": "Ajustes por categorias",
-   "fase": "integracao",
+   "fase": "entregue",
    "faseDesde": "2026-12-27T03:29",
    "risco": "normal",
    "arquivos": [
@@ -631,10 +631,23 @@
    ],
    "spec": "docs/specs/current/settings-categories.spec.md",
    "dep": null,
-   "obs": "",
-   "resultado": null,
+   "obs": "P3 abertos: aviso de instalar só é capturado na página 'Ajuda e sobre'; voltar da TV fecha os Ajustes inteiros; caminhos 'Ajustes > ...' antigos em music-integrations e no roteiro do iPhone.",
+   "resultado": {
+    "passou": true,
+    "o_que": "Ajustes por categorias (f177b90). Sem SQL.",
+    "evidencia": "f177b90: npm test 595 passam, 0 falhas; lint limpo; e2e 277 passam, 3 falhas que também falham na base 13ba293; check-bundle ok; revisão aprovada",
+    "naoExercitado": [
+     "iPhone e app instalado",
+     "conta com nome de perfil sem rolar",
+     "prompt de instalação do Chromium e folha do iOS",
+     "temas claro, Azul e Ferro nas páginas novas",
+     "controle remoto de TV nas páginas novas",
+     "TV real 900x600"
+    ]
+   },
    "frente": "Layout",
-   "validar": true
+   "validar": true,
+   "validacao": "pendente"
   },
   {
    "id": "SESSAO-1",
