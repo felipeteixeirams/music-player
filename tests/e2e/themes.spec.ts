@@ -6,6 +6,7 @@ const canvas = (page: import('@playwright/test').Page) =>
 
 async function chooseTheme(page: import('@playwright/test').Page, name: string) {
   await page.getByRole('button', { name: 'Abrir ajustes' }).click();
+  await page.getByRole('button', { name: /^Aparência/ }).click();
   await page.getByRole('radio', { name }).click();
   await page.getByRole('button', { name: 'Fechar ajustes' }).click().catch(() => undefined);
 }

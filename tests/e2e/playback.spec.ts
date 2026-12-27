@@ -67,6 +67,7 @@ test('INV-PLAY-07: faixa nova não toca a prévia como ponte: o botão mostra ca
   await expect(page.locator('button [data-state="playing"]').first()).toBeAttached();
 
   await page.getByRole('button', { name: 'Abrir ajustes' }).click();
+  await page.getByRole('button', { name: 'Ajuda e sobre' }).click();
   await page.getByRole('button', { name: 'Diagnóstico de reprodução' }).click();
   const log = page.getByTestId('playback-log');
   await expect(log).toContainText('começou a tocar (player do YouTube)');
@@ -156,6 +157,7 @@ test('INV-PLAY-10: o player é criado assim que o app abre, sem esperar: um toqu
   // Not after a pause of seconds: a tap one second after launch (seen on a device) must find the frame already made
   await expect.poll(() => page.evaluate(() => (window as any).__yt?.created ?? 0), { timeout: 1500 }).toBe(1);
   await page.getByRole('button', { name: 'Abrir ajustes' }).click();
+  await page.getByRole('button', { name: 'Ajuda e sobre' }).click();
   await page.getByRole('button', { name: 'Diagnóstico de reprodução' }).click();
   await expect(page.getByTestId('playback-log')).toContainText(/player do YouTube criado ao abrir o app \(\d+ ms depois de a página abrir\)/);
 });
@@ -241,6 +243,7 @@ test('INV-PLAY-11: a prévia, que só toca quando não há faixa completa, se fo
   await topHit(page).click();
 
   await page.getByRole('button', { name: 'Abrir ajustes' }).click();
+  await page.getByRole('button', { name: 'Ajuda e sobre' }).click();
   await page.getByRole('button', { name: 'Diagnóstico de reprodução' }).click();
   await expect(page.getByTestId('playback-log')).toContainText('a prévia foi recusada pelo navegador (NotAllowedError)');
 });
@@ -264,6 +267,7 @@ test('INV-PLAY-12: uma rádio ao vivo que demora 7 s a começar toca sem o aviso
   // The stream starts at 7 s: playing, and still no notice
   await expect(page.getByRole('button', { name: 'Pausar música' })).toBeVisible({ timeout: 10_000 });
   await page.getByRole('button', { name: 'Abrir ajustes' }).click();
+  await page.getByRole('button', { name: 'Ajuda e sobre' }).click();
   await page.getByRole('button', { name: 'Diagnóstico de reprodução' }).click();
   await expect(page.getByTestId('playback-log')).toContainText('começou a tocar (áudio do navegador)', { timeout: 10_000 });
   await expect(page.getByTestId('playback-log')).not.toContainText('sem som');
@@ -279,6 +283,7 @@ test('INV-PREV-03: uma prévia com o link vencido pede um link novo e toca, sem 
   await expect.poll(() => requests.filter((r) => r.startsWith('/api/search?preview=')).length).toBe(1);
 
   await page.getByRole('button', { name: 'Abrir ajustes' }).click();
+  await page.getByRole('button', { name: 'Ajuda e sobre' }).click();
   await page.getByRole('button', { name: 'Diagnóstico de reprodução' }).click();
   const log = page.getByTestId('playback-log');
   await expect(log).toContainText('o link da prévia tinha vencido: pedi um novo');
@@ -301,6 +306,7 @@ test('INV-PLAY-09: se o navegador não deixa a faixa completa começar (sem pré
   // The browser lets it through (the next try works): the track starts without any tap
   await page.evaluate(() => { (window as any).__ytAllow = true; });
   await page.getByRole('button', { name: 'Abrir ajustes' }).click();
+  await page.getByRole('button', { name: 'Ajuda e sobre' }).click();
   await page.getByRole('button', { name: 'Diagnóstico de reprodução' }).click();
   await expect(page.getByTestId('playback-log')).toContainText('começou a tocar (player do YouTube)', { timeout: 10_000 });
 });
@@ -321,6 +327,7 @@ test('tocar outra faixa enquanto a anterior ainda renova o link da prévia não 
   await page.waitForTimeout(3500);
   await expect(miniPlay(page)).toHaveAccessibleName('Pausar música');
   await page.getByRole('button', { name: 'Abrir ajustes' }).click();
+  await page.getByRole('button', { name: 'Ajuda e sobre' }).click();
   await page.getByRole('button', { name: 'Diagnóstico de reprodução' }).click();
   const log = page.getByTestId('playback-log');
   await expect(log).toContainText('começou a tocar (áudio do navegador)');
@@ -343,6 +350,7 @@ test('o diagnóstico de reprodução conta o que aconteceu, nos Ajustes', async 
   await expect.poll(async () => (await page.evaluate(() => document.title)).length).toBeGreaterThan(0);
 
   await page.getByRole('button', { name: 'Abrir ajustes' }).click();
+  await page.getByRole('button', { name: 'Ajuda e sobre' }).click();
   await page.getByRole('button', { name: 'Diagnóstico de reprodução' }).click();
   // The report opens with the build and whether this is the installed app or a browser tab
   await expect(page.getByTestId('playback-environment')).toContainText(/versão .+ · NAVEGADOR · /);
@@ -371,6 +379,7 @@ test('INV-PLAY-05: sair do app e voltar com a prévia tocando não pausa a faixa
   await expect(miniPlay(page)).toHaveAccessibleName('Pausar música');
   await expect(page.getByText(/pausou a faixa completa ao sair do app/)).toHaveCount(0);
   await page.getByRole('button', { name: 'Abrir ajustes' }).click();
+  await page.getByRole('button', { name: 'Ajuda e sobre' }).click();
   await page.getByRole('button', { name: 'Diagnóstico de reprodução' }).click();
   await expect(page.getByTestId('playback-log')).toContainText('app em segundo plano (tocando');
 });
@@ -391,6 +400,7 @@ test('INV-PLAY-21: uma duração do player muito menor que a do catálogo não v
   await expect(page.getByText(/^-0[23]:\d\d$/)).toBeVisible();
   await page.getByRole('button', { name: 'Minimizar player expandido' }).click();
   await page.getByRole('button', { name: 'Abrir ajustes' }).click();
+  await page.getByRole('button', { name: 'Ajuda e sobre' }).click();
   await page.getByRole('button', { name: 'Diagnóstico de reprodução' }).click();
   await expect(page.getByTestId('playback-log')).toContainText(/duração do player ignorada|barra com a duração do catálogo/);
 });
@@ -412,6 +422,7 @@ test.describe('erros do player do YouTube', () => {
 
   const diagnostics = async (page: Page) => {
     await page.getByRole('button', { name: 'Abrir ajustes' }).click();
+    await page.getByRole('button', { name: 'Ajuda e sobre' }).click();
     await page.getByRole('button', { name: 'Diagnóstico de reprodução' }).click();
     return page.getByTestId('playback-log');
   };
@@ -508,6 +519,7 @@ test('INV-PLAY-24: ao sair do app e voltar, o Diagnóstico mostra o que o player
   await setVisibility('visible');
 
   await page.getByRole('button', { name: 'Abrir ajustes' }).click();
+  await page.getByRole('button', { name: 'Ajuda e sobre' }).click();
   await page.getByRole('button', { name: 'Diagnóstico de reprodução' }).click();
   const log = page.getByTestId('playback-log');
   await expect(log).toContainText(/player do YouTube ao sair do app: tocando em \d+ s/);
@@ -557,6 +569,7 @@ test.describe('retomar a faixa completa ao voltar ao app', () => {
   const notice = (page: Page) => page.getByText(/pausou a faixa completa ao sair do app/);
   const openLog = async (page: Page) => {
     await page.getByRole('button', { name: 'Abrir ajustes' }).click();
+    await page.getByRole('button', { name: 'Ajuda e sobre' }).click();
     await page.getByRole('button', { name: 'Diagnóstico de reprodução' }).click();
     return page.getByTestId('playback-log');
   };

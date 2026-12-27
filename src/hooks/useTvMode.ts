@@ -3,6 +3,7 @@ import {
   TV_MODE_EVENT,
   evaluateTvMode,
   isLandscapePlayerViewport,
+  isTvModeOfferedHere,
   isWidescreenViewport,
   readTvModePreference,
   saveTvModePreference,
@@ -15,6 +16,8 @@ export interface TvViewportState {
   setPreference: (pref: TvModePreference) => void;
   isWidescreen: boolean;
   isLandscapePlayer: boolean;
+  /** Whether the TV mode choice is shown on this screen (see isTvModeOffered). */
+  isOffered: boolean;
 }
 
 export function useTvMode(): TvViewportState {
@@ -23,6 +26,8 @@ export function useTvMode(): TvViewportState {
   const [isWidescreen, setIsWidescreen] = useState<boolean>(isWidescreenViewport);
   const [isLandscapePlayer, setIsLandscapePlayer] = useState<boolean>(isLandscapePlayerViewport);
 
+  const [isOffered, setIsOffered] = useState<boolean>(isTvModeOfferedHere);
+
   useEffect(() => {
     const sync = () => {
       const pref = readTvModePreference();
@@ -30,6 +35,7 @@ export function useTvMode(): TvViewportState {
       setTvPerf(evaluateTvMode(pref));
       setIsWidescreen(isWidescreenViewport());
       setIsLandscapePlayer(isLandscapePlayerViewport());
+      setIsOffered(isTvModeOfferedHere());
     };
 
     window.addEventListener('resize', sync, { passive: true });
@@ -48,5 +54,5 @@ export function useTvMode(): TvViewportState {
     setTvPerf(evaluateTvMode(pref));
   }, []);
 
-  return { tvPerf, preference, setPreference, isWidescreen, isLandscapePlayer };
+  return { tvPerf, preference, setPreference, isWidescreen, isLandscapePlayer, isOffered };
 }

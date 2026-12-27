@@ -1,6 +1,7 @@
 import React, { useState, useSyncExternalStore } from 'react';
 import { Activity, Copy } from 'lucide-react';
 import { sessionId } from '../utils/trace';
+import { SettingsRow } from './SettingsRow';
 import { clearPlaybackLog, describeEnvironment, formatPlaybackLog, getPlaybackLog, subscribePlaybackLog } from '../utils/playbackDiagnostics';
 import { stallLine } from '../utils/stallWatch';
 
@@ -29,13 +30,10 @@ export const PlaybackDiagnostics: React.FC = () => {
   };
 
   return (
-    <div className="px-4 py-3 text-[15px] text-label">
-      <button onClick={() => setOpen((value) => !value)} className="flex w-full items-center gap-3 text-left" aria-expanded={open}>
-        <Activity className="h-4 w-4 text-accent" aria-hidden="true" />
-        <span>Diagnóstico de reprodução</span>
-      </button>
+    <div>
+      <SettingsRow icon={Activity} label="Diagnóstico de reprodução" opens expanded={open} onClick={() => setOpen((value) => !value)} />
       {open && (
-        <div className="mt-2 space-y-2">
+        <div className="space-y-2 px-4 pb-3 text-label">
           <p data-testid="playback-environment" className="text-[11px] font-semibold leading-4 text-label">
             {currentEnvironment()}
           </p>

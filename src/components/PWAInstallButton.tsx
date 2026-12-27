@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Download, Share, PlusSquare, X } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
+import { SettingsRow } from './SettingsRow';
 
 export const PWAInstallButton: React.FC = () => {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
@@ -15,14 +16,7 @@ export const PWAInstallButton: React.FC = () => {
   // Chromium / Android / Desktop flow
   if (isInstallable) {
     return (
-      <button
-        onClick={install}
-        aria-label="Instalar AuraStream no celular"
-        className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-accent hover:bg-accent-pressed text-white text-xs font-semibold active:scale-95 transition-all whitespace-nowrap shrink-0"
-      >
-        <Download className="w-3.5 h-3.5" />
-        <span>Instalar App</span>
-      </button>
+      <SettingsRow icon={Download} label="Instalar App" opens onClick={() => void install()} aria-label="Instalar AuraStream no celular" />
     );
   }
 
@@ -30,14 +24,7 @@ export const PWAInstallButton: React.FC = () => {
   if (isIOS) {
     return (
       <>
-        <button
-          onClick={() => setShowIOSModal(true)}
-          aria-label="Instalar no iPhone"
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-fill-tertiary hover:bg-fill-secondary text-label text-xs font-semibold active:scale-95 transition-all whitespace-nowrap shrink-0"
-        >
-          <Download className="w-3.5 h-3.5 text-accent" />
-          <span>Instalar no iOS</span>
-        </button>
+        <SettingsRow icon={Download} label="Instalar no iOS" opens onClick={() => setShowIOSModal(true)} aria-label="Instalar no iPhone" />
 
         {showIOSModal &&
           createPortal(
@@ -118,13 +105,12 @@ export const PWAInstallButton: React.FC = () => {
 
   // Fallback demo install button for desktop/preview inspection
   return (
-    <button
+    <SettingsRow
+      icon={Download}
+      label="PWA Ready"
+      opens
       onClick={() => alert('Para instalar como PWA nativo, abra este endereço no navegador do celular (Chrome/Safari) e adicione à tela de início.')}
       aria-label="Informações sobre instalação PWA"
-      className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-fill-tertiary hover:bg-fill-secondary text-label text-xs font-semibold active:scale-95 transition-all whitespace-nowrap shrink-0"
-    >
-      <Download className="w-3.5 h-3.5 text-accent" />
-      <span>PWA Ready</span>
-    </button>
+    />
   );
 };

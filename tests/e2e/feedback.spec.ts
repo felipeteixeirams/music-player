@@ -4,6 +4,7 @@ import { stubApi } from './fixtures';
 const openFeedback = async (page: import('@playwright/test').Page) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Abrir ajustes' }).click();
+  await page.getByRole('button', { name: 'Ajuda e sobre' }).click();
   await page.getByRole('dialog', { name: 'Ajustes' }).getByRole('button', { name: 'Enviar feedback' }).click();
   await expect(page.getByRole('dialog', { name: 'Enviar feedback' })).toBeVisible();
 };

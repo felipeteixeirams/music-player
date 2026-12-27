@@ -160,6 +160,7 @@ test.describe('melhorias de busca, playlists, continuação automática e letras
     // Also reflected in SettingsMenu
     await page.getByRole('button', { name: 'Minimizar player' }).click();
     await page.getByRole('button', { name: 'Abrir ajustes' }).click();
+    await page.getByRole('button', { name: 'Reprodução', exact: true }).click();
     const settingsAutoSwitch = page.getByRole('dialog', { name: 'Ajustes' }).getByRole('switch', { name: 'Reprodução automática' });
     await expect(settingsAutoSwitch).toHaveAttribute('aria-checked', 'false');
     await settingsAutoSwitch.click();

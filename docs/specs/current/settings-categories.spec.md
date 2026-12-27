@@ -1,6 +1,6 @@
 # Ajustes por categorias (AJUSTES-1)
 
-Status: **decidido em 2026-12-25, não implementado.**
+Status: **decidido em 2026-12-25, implementado em 2026-12-27 (INV-UI-22 e INV-UI-23), a conferir no iPhone.**
 
 Do master [Design system](../../masters/design-system.md).
 
