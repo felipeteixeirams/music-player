@@ -601,8 +601,8 @@
   {
    "id": "AJUSTES-1",
    "titulo": "Ajustes por categorias",
-   "fase": "pronto",
-   "faseDesde": "2026-12-25T19:44",
+   "fase": "integracao",
+   "faseDesde": "2026-12-27T03:29",
    "risco": "normal",
    "arquivos": [
     "src/components/SettingsMenu.tsx",
