@@ -24,3 +24,7 @@ Fora: sugestões de texto ("abba as melhores") e os cartões verticais de descob
 - **AC6** WHEN um item for aberto ou tocado pela busca THEN ele SHALL entrar nas recentes (até 10, sem repetir, o mais novo em cima), cada um com X, e "Limpar buscas recentes". As recentes SHALL ser guardadas no aparelho separadas por conta (`storage` de `useAuth()`); os termos antigos são descartados.
 - **AC7** O sistema SHALL NOT mostrar a fileira de gêneros. A busca por voz e a grade continuam.
 - **AC8** Buscar SHALL NOT gastar busca do YouTube; só tocar uma música segue as regras de hoje (INV-PLAY).
+
+## Testes (usuário, 2026-12-27)
+
+A retirada das verificações de `tests/e2e/improvements.spec.ts` sobre os chips de gênero e o termo recente é intencional. O comportamento novo SHALL ter teste: tocar num item recente o abre, o X remove e "Limpar buscas recentes" esvazia.

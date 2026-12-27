@@ -168,6 +168,7 @@ Cada invariante tem um id e pelo menos um teste que o cita pelo id (`tests/docs.
 - [Sino de avisos no Início](../specs/current/notifications-bell.spec.md) (AVISOS-2, implementado em 2026-12-25, a conferir no aparelho): o sino substitui a faixa de aviso do Início.
 - [Confirmação ao salvar o perfil](../specs/current/profile-saved-feedback.spec.md) (PERFIL-1, implementado em 2026-12-25, a conferir no aparelho).
 - [Convite pendente aparece uma vez nos Avisos](../specs/current/invite-shown-once.spec.md) (AVISOS-3, implementado em 2026-12-25, a conferir no aparelho).
+- [npm ci com o npm 11 e 12](../specs/current/npm-lockfile.spec.md) (NPM-1, decidido em 2026-12-27, não implementado).
 - [Scripts de instalação autorizados](../specs/current/install-scripts.spec.md) (BUILD-1, `allowScripts` no `package.json`, 2026-12-27; falta conferir no build da Vercel).
 - [Aviso do login com o servidor fora do ar](../specs/current/login-server-errors.spec.md) (LOGIN-1, implementado em 2026-12-25, a conferir no aparelho).
 - [Conserto da caixa de avisos](../specs/current/notifications-fix.spec.md) (AVISOS-1, consertado em 2026-12-24): o cliente lia a tabela errada desde `e17c32b`.

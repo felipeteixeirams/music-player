@@ -757,6 +757,25 @@
    },
    "frente": "Publicação",
    "validacao": "pendente"
+  },
+  {
+   "id": "NPM-1",
+   "titulo": "npm ci falha com npm 11 e 12",
+   "fase": "pronto",
+   "faseDesde": "2026-12-27T04:12",
+   "risco": "normal",
+   "arquivos": [
+    "package.json",
+    "package-lock.json",
+    "docs/masters/accounts-and-data.md",
+    "docs/README.md",
+    "docs/specs/current/npm-lockfile.spec.md"
+   ],
+   "spec": "docs/specs/current/npm-lockfile.spec.md",
+   "dep": null,
+   "obs": "",
+   "resultado": null,
+   "frente": "Publicação"
   }
  ]
 }
