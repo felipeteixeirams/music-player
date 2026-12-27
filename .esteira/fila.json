@@ -797,6 +797,22 @@
    },
    "frente": "Publicação",
    "validacao": "pendente"
+  },
+  {
+   "id": "DEPS-1",
+   "titulo": "Avaliar as vulnerabilidades apontadas pelo npm audit",
+   "fase": "decisao",
+   "faseDesde": "2026-12-27T05:16",
+   "risco": "alto",
+   "arquivos": [
+    "package.json",
+    "package-lock.json"
+   ],
+   "spec": null,
+   "dep": null,
+   "obs": "2026-12-27: orquestrador relata 11 vulnerabilidades (1 crítica), não investigadas. Avaliar quais chegam ao app publicado. AGENTS.md: não aplicar npm audit fix --force sem avaliar. Também relatou 288 entradas do lock sem resolved/integrity e install-scripts.spec.md desatualizada. Falta a spec.",
+   "resultado": null,
+   "frente": "Publicação"
   }
  ]
 }
