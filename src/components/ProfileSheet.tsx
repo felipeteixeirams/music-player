@@ -35,6 +35,7 @@ interface ProfileSheetProps {
 }
 
 const PREVIEW_SIDE = 256;
+const SAVED_FEEDBACK_MS = 3000;
 
 /** The 1:1 crop of a picture the person sent: drag to choose the part, a slider to zoom. */
 const CropDialog: React.FC<{ image: HTMLImageElement; onCancel: () => void; onDone: (photo: string | null) => void }> = ({ image, onCancel, onDone }) => {
@@ -149,6 +150,19 @@ export const ProfileSheet: React.FC<ProfileSheetProps> = ({ state, onSave, onClo
   const [saved, setSaved] = useState(false);
   const [cropping, setCropping] = useState<HTMLImageElement | null>(null);
 
+  // Counts the changes of name and photo, so a save that answers after one of them does not turn the button green
+  const edits = useRef(0);
+  const changed = () => {
+    edits.current += 1;
+    setSaved(false);
+  };
+
+  useEffect(() => {
+    if (!saved) return;
+    const timer = window.setTimeout(() => setSaved(false), SAVED_FEEDBACK_MS);
+    return () => window.clearTimeout(timer);
+  }, [saved]);
+
   // The profile may arrive after the sheet is open
   useEffect(() => {
     if (!profile) return;
@@ -175,9 +189,10 @@ export const ProfileSheet: React.FC<ProfileSheetProps> = ({ state, onSave, onClo
     setProblem(refused ?? '');
     if (refused) return;
     setSaving(true);
+    const sent = edits.current;
     try {
       await onSave({ name, photo });
-      setSaved(true);
+      setSaved(edits.current === sent);
     } catch {
       setProblem('Não foi possível salvar agora. Confira a conexão e tente de novo.');
     } finally {
@@ -233,7 +248,7 @@ export const ProfileSheet: React.FC<ProfileSheetProps> = ({ state, onSave, onClo
                   value={name}
                   onChange={(e) => {
                     setName(e.target.value);
-                    setSaved(false);
+                    changed();
                   }}
                   placeholder="Como as outras pessoas vão te ver"
                   autoComplete="nickname"
@@ -251,7 +266,7 @@ export const ProfileSheet: React.FC<ProfileSheetProps> = ({ state, onSave, onClo
                     aria-label={`Avatar ${index + 1}`}
                     onClick={() => {
                       setPhoto(path);
-                      setSaved(false);
+                      changed();
                       setProblem('');
                     }}
                     className={`aspect-square overflow-hidden rounded-full ${photo === path ? 'ring-2 ring-accent' : ''}`}
@@ -278,16 +293,21 @@ export const ProfileSheet: React.FC<ProfileSheetProps> = ({ state, onSave, onClo
               </label>
 
               {problem && <p role="alert" className="text-[13px] text-rose-500">{problem}</p>}
-              {saved && <p role="status" className="text-center text-[13px] text-label-secondary">Perfil salvo.</p>}
 
-              <button
-                type="submit"
-                disabled={saving}
-                className="flex w-full items-center justify-center gap-2 rounded-card bg-accent py-2.5 text-[15px] font-semibold text-white disabled:opacity-40"
-              >
-                {saving && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-                <span>{saving ? 'Salvando' : 'Salvar'}</span>
-              </button>
+              <div className="relative">
+                {/* Always in the page, so screen readers announce the text when it appears */}
+                <p role="status" className="sr-only">
+                  {saved ? 'Perfil salvo.' : ''}
+                </p>
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className={`flex w-full items-center justify-center gap-2 rounded-card py-2.5 text-[15px] font-semibold text-white disabled:opacity-40 ${saved ? 'bg-green-700' : 'bg-accent'}`}
+                >
+                  {saving && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+                  <span>{saving ? 'Salvando' : saved ? '✓ Salvo' : 'Salvar'}</span>
+                </button>
+              </div>
               <p className="text-center text-[12px] text-label-secondary">
                 Outras pessoas do app veem o nome, o código e a foto, nunca o seu e-mail.
               </p>
@@ -301,8 +321,10 @@ export const ProfileSheet: React.FC<ProfileSheetProps> = ({ state, onSave, onClo
           onCancel={() => setCropping(null)}
           onDone={(result) => {
             setCropping(null);
-            if (result) setPhoto(result);
-            else setProblem('Não foi possível reduzir essa imagem o bastante. Escolha outra.');
+            if (result) {
+              setPhoto(result);
+              changed();
+            } else setProblem('Não foi possível reduzir essa imagem o bastante. Escolha outra.');
           }}
         />
       )}

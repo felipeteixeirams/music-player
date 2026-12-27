@@ -1,6 +1,6 @@
 # Confirmação ao salvar o perfil (PERFIL-1)
 
-Status: **decidido em 2026-12-25, não implementado.**
+Status: **implementado em 2026-12-25, a conferir no aparelho (iPhone e leitor de tela).**
 
 Do master [Contas e dados](../../masters/accounts-and-data.md).
 
@@ -14,3 +14,5 @@ O botão "Salvar" fica verde. Recusadas: mensagem verde acima do botão; fechar 
 - **AC2** O texto cinza "Perfil salvo." SHALL sair da vista, e o leitor de tela SHALL continuar ouvindo a confirmação.
 - **AC3** WHEN a pessoa mudar o nome ou a foto depois de salvar THEN o botão SHALL voltar a "Salvar" na hora.
 - **AC4** IF salvar falhar THEN o sistema SHALL manter o aviso de erro atual e NOT ficar verde.
+
+A regra que não pode quebrar é a INV-PROF-04 do master. Testes: `tests/e2e/profile.spec.ts` (títulos "PERFIL-1 AC…").

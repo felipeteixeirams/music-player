@@ -153,6 +153,7 @@ Cada invariante tem um id e pelo menos um teste que o cita pelo id (`tests/docs.
 - **INV-PROF-01:** o perfil (`profiles`, migração 0009) mostra aos demais logados só id, nome de exibição, código e foto (a tabela não tem e-mail e a permissão é por coluna); anônimo não lê; só a própria pessoa cria e altera o seu, e nenhum cliente apaga. O nome tem de 1 a 40 caracteres contando os espaços, sem caracteres de controle, invisíveis ou de direção (o U+200D só entre emojis ou letras de escritas que o usam) e com ao menos um caractere que apareça; o app e o banco aplicam a mesma regra.
 - **INV-PROF-02:** o código de 4 dígitos é sorteado pelo banco quando o perfil é criado e o cliente não o escolhe nem muda. Ele distingue nomes iguais ("Bruno #4821") e não é único por si.
 - **INV-PROF-03:** a foto é um avatar do app (`/avatars/open-peeps/…`) ou um JPEG embutido de até 200 000 caracteres; o banco recusa endereço de fora e SVG enviado, porque outras pessoas veem a foto. No app, só JPEG, PNG ou WebP (conferidos pelos primeiros bytes) de pelo menos 200 px de lado, com corte quadrado, gravados em 512x512. O banco não confere as dimensões. Sem foto, a imagem genérica é mostrada e o perfil não conta como completo.
+- **INV-PROF-04:** o botão "Salvar" do perfil só mostra "✓ Salvo", em verde, por 3 segundos depois de uma gravação que deu certo e enquanto o nome e a foto da folha forem os enviados: mudar um deles (também durante a gravação) ou falhar deixa "Salvar". A confirmação "Perfil salvo." fica fora da vista, numa região `status` para o leitor de tela (PERFIL-1).
 - **INV-DATA-01:** favoritos, playlists e histórico de uma pessoa nunca aparecem para outra no mesmo aparelho.
 - **INV-DATA-02:** uma alteração feita sem conexão nunca é perdida pela cópia mais antiga da conta.
 
@@ -165,7 +166,7 @@ Cada invariante tem um id e pelo menos um teste que o cita pelo id (`tests/docs.
 - [Esquema, RLS e cota por usuário](../specs/current/user-data-schema.spec.md)
 - [Playlists colaborativas (decidida, em implementação)](../specs/current/collaborative-playlists.spec.md): duas pessoas por playlist, convite por busca e lista de pessoas com aceite, bloqueada até haver avisos dentro do app, dona não sai (exclui ou remove a convidada), limite de 10, tabelas separadas das playlists pessoais, interface proposta, decisões das lacunas e critérios de aceite dos cartões COLAB-1 a COLAB-5.
 - [Sino de avisos no Início](../specs/current/notifications-bell.spec.md) (AVISOS-2, implementado em 2026-12-25, a conferir no aparelho): o sino substitui a faixa de aviso do Início.
-- [Confirmação ao salvar o perfil](../specs/current/profile-saved-feedback.spec.md) (PERFIL-1, decidido em 2026-12-25, não implementado).
+- [Confirmação ao salvar o perfil](../specs/current/profile-saved-feedback.spec.md) (PERFIL-1, implementado em 2026-12-25, a conferir no aparelho).
 - [Convite pendente aparece uma vez nos Avisos](../specs/current/invite-shown-once.spec.md) (AVISOS-3, implementado em 2026-12-25, a conferir no aparelho).
 - [Aviso do login com o servidor fora do ar](../specs/current/login-server-errors.spec.md) (LOGIN-1, implementado em 2026-12-25, a conferir no aparelho).
 - [Conserto da caixa de avisos](../specs/current/notifications-fix.spec.md) (AVISOS-1, consertado em 2026-12-24): o cliente lia a tabela errada desde `e17c32b`.

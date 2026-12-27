@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { stubApi } from './fixtures';
 import { MOCK_URL, testUser } from './supabaseMock';
 
@@ -224,4 +224,119 @@ test('COLAB-2 R-3: uma releitura que chega atrasada não desfaz o que acabou de 
   await (await answered).finished();
   await expect(settings.getByText(/^Bia #\d{4}$/)).toBeVisible();
   await expect(settings.getByText(/^Ana #/)).toHaveCount(0);
+});
+
+const profileForm = (sheet: Locator) => ({
+  name: sheet.getByRole('textbox', { name: 'Nome de exibição' }),
+  // The label changes with the state, so the button is found by what it does
+  button: sheet.locator('button[type="submit"]'),
+  status: sheet.getByRole('status')
+});
+
+async function saveOnce(sheet: Locator) {
+  const { name, button } = profileForm(sheet);
+  await name.fill('Ana');
+  await button.click();
+  await expect(button).toHaveText('✓ Salvo');
+}
+
+test('PERFIL-1 AC1 INV-PROF-04: salvo com sucesso, o botão vira "✓ Salvo" em verde por 3 segundos e volta', async ({ page }) => {
+  await page.clock.install();
+  await stubApi(page);
+  const sheet = await openProfile(page);
+  const { name, button } = profileForm(sheet);
+  await name.fill('Ana');
+  // Timers only move when the test says so from here on
+  await page.clock.pauseAt(Date.now() + 60_000);
+  await button.click();
+
+  await expect(button).toHaveText('✓ Salvo');
+  await expect(button).toHaveClass(/\bbg-green-700\b/);
+  await expect(button).not.toHaveClass(/\bbg-accent\b/);
+  await page.clock.runFor(2900);
+  await expect(button).toHaveText('✓ Salvo');
+  await page.clock.runFor(200);
+  await expect(button).toHaveText('Salvar');
+  await expect(button).toHaveClass(/\bbg-accent\b/);
+});
+
+test('PERFIL-1 AC2 INV-PROF-04: "Perfil salvo." sai da vista e continua anunciado ao leitor de tela', async ({ page }) => {
+  await stubApi(page);
+  const sheet = await openProfile(page);
+  const { status } = profileForm(sheet);
+  // The live region is there before the save, so the change of its text is announced
+  await expect(status).toHaveCount(1);
+  await expect(status).toHaveText('');
+  await saveOnce(sheet);
+
+  await expect(status).toHaveText('Perfil salvo.');
+  const box = (await status.boundingBox())!;
+  expect(box.width).toBeLessThanOrEqual(1);
+  expect(box.height).toBeLessThanOrEqual(1);
+  await expect(sheet.getByText('Perfil salvo.')).toHaveCount(1);
+});
+
+test('PERFIL-1 AC3 INV-PROF-04: mudar o nome ou a foto depois de salvar volta o botão a "Salvar" na hora', async ({ page }) => {
+  await stubApi(page);
+  const sheet = await openProfile(page);
+  const { name, button, status } = profileForm(sheet);
+
+  await saveOnce(sheet);
+  await name.fill('Ana Lima');
+  await expect(button).toHaveText('Salvar', { timeout: 1000 });
+  await expect(status).toHaveText('');
+
+  await button.click();
+  await expect(button).toHaveText('✓ Salvo');
+  await sheet.getByRole('radio', { name: 'Avatar 2', exact: true }).click();
+  await expect(button).toHaveText('Salvar', { timeout: 1000 });
+
+  await button.click();
+  await expect(button).toHaveText('✓ Salvo');
+  await sheet.getByLabel('Enviar foto').setInputFiles(await image(page, 600, 600));
+  await page.getByRole('dialog', { name: 'Cortar foto' }).getByRole('button', { name: 'Usar foto' }).click();
+  await expect(button).toHaveText('Salvar', { timeout: 1000 });
+});
+
+test('PERFIL-1 AC3 INV-PROF-04: o que mudou enquanto a gravação ia não aparece como salvo', async ({ page }) => {
+  const user = testUser();
+  await stubApi(page, { user });
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route('**/rest/v1/profiles*', async (route) => {
+    if (route.request().method() === 'GET') return route.continue();
+    await held;
+    await route.continue();
+  });
+  const sheet = await openProfile(page);
+  const { name, button, status } = profileForm(sheet);
+  await name.fill('Ana');
+  await button.click();
+  await expect(button).toHaveText('Salvando');
+  await name.fill('Ana Lima');
+  release();
+
+  await expect(sheet.getByTestId('profile-handle')).toBeVisible();
+  await expect(button).toBeEnabled();
+  await expect(button).toHaveText('Salvar');
+  await expect(status).toHaveText('');
+});
+
+test('PERFIL-1 AC4 INV-PROF-04: se salvar falha, o aviso de erro aparece e o botão não fica verde', async ({ page }) => {
+  await stubApi(page);
+  let failing = false;
+  await page.route('**/rest/v1/profiles*', (route) =>
+    failing && route.request().method() !== 'GET' ? route.fulfill(failure) : route.continue()
+  );
+  const sheet = await openProfile(page);
+  const { button, status } = profileForm(sheet);
+  await saveOnce(sheet);
+
+  // Straight after a success, while the button is still green
+  failing = true;
+  await button.click();
+  await expect(sheet.getByRole('alert')).toHaveText('Não foi possível salvar agora. Confira a conexão e tente de novo.');
+  await expect(button).toHaveText('Salvar');
+  await expect(button).not.toHaveClass(/\bbg-green-700\b/);
+  await expect(status).toHaveText('');
 });
