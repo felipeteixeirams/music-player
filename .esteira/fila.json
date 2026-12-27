@@ -772,7 +772,7 @@
   {
    "id": "NPM-1",
    "titulo": "npm ci falha com npm 11 e 12",
-   "fase": "integracao",
+   "fase": "entregue",
    "faseDesde": "2026-12-27T04:45",
    "risco": "normal",
    "arquivos": [
@@ -784,9 +784,19 @@
    ],
    "spec": "docs/specs/current/npm-lockfile.spec.md",
    "dep": null,
-   "obs": "",
-   "resultado": null,
-   "frente": "Publicação"
+   "obs": "P3: spec install-scripts.spec.md desatualizada; fsevents fora do allowScripts (macOS). Anterior: 288 entradas do lock sem resolved/integrity; npm audit aponta 11 vulnerabilidades (1 crítica).",
+   "resultado": {
+    "passou": true,
+    "o_que": "package-lock sincronizado; npm ci passa no npm 10, 11 e 12; allowScripts com versões (c51210e).",
+    "evidencia": "c51210e: npm ci ok nos 3 npm; npm test 599 passam, 0 falhas; lint e check-bundle ok; e2e 286 passam, 2 falhas conhecidas; revisão aprovada (resolved/integrity conferidos no registro)",
+    "naoExercitado": [
+     "build na Vercel com o lock novo",
+     "macOS, Windows e arm64",
+     "teste automatizado para npm 11/12 (o CI usa só o 10)"
+    ]
+   },
+   "frente": "Publicação",
+   "validacao": "pendente"
   }
  ]
 }
