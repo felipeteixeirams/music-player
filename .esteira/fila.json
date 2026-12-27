@@ -700,8 +700,8 @@
   {
    "id": "BUSCA-1",
    "titulo": "Busca enquanto digita, com recentes com foto",
-   "fase": "pronto",
-   "faseDesde": "2026-12-27T04:13",
+   "fase": "integracao",
+   "faseDesde": "2026-12-27T04:33",
    "risco": "alto",
    "arquivos": [
     "src/App.tsx",
