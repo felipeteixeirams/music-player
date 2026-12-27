@@ -732,8 +732,8 @@
   {
    "id": "BUILD-1",
    "titulo": "Autorizar os scripts de instalação (allowScripts) e tirar o aviso do build",
-   "fase": "pronto",
-   "faseDesde": "2026-12-27T03:51",
+   "fase": "integracao",
+   "faseDesde": "2026-12-27T03:59",
    "risco": "normal",
    "arquivos": [
     "package.json",
