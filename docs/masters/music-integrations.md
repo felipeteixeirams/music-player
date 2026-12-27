@@ -209,6 +209,19 @@ Cada invariante tem um id e pelo menos um teste que o cita pelo id (`tests/docs.
 - **INV-SMART-09:** o cartão "Criar playlist com IA" em "Escolhidos para você" e o botão "Criar com IA" na Biblioteca abrem a mesma folha, montada no próprio pedido.
 - **INV-SMART-10:** o padrão é de 10 faixas; a folha não oferece outra quantidade (a ampliação adiciona 5).
 
+## Invariantes da busca (não quebre)
+
+Critérios na [especificação](../specs/current/search-as-you-type.spec.md); o código é `src/utils/recentSearches.ts` (recentes, ordem da lista e um pedido por texto) e `src/components/SearchSuggestions.tsx`.
+
+- **INV-SEARCH-01:** o foco na caixa mostra "Cancelar" e, com a caixa vazia, as buscas recentes (ou a grade, se não houver); "Cancelar" limpa e volta à grade. Sair da aba encerra a busca.
+- **INV-SEARCH-02:** com 2 ou mais letras e 400 ms sem digitar, o app busca no catálogo (músicas e álbuns, artistas e podcasts: três pedidos) e mostra uma lista única com foto e tipo, os artistas primeiro e depois o nome que casa melhor.
+- **INV-SEARCH-03:** a resposta de um texto que já mudou é ignorada (o pedido é cancelado) e o mesmo texto não é pedido de novo, nem pelo Enter; um pedido que falhou pode ser refeito.
+- **INV-SEARCH-04:** falha avisa e permite tentar de novo; sem resultado, a tela diz que não encontrou.
+- **INV-SEARCH-05:** Enter mostra os resultados completos, com "carregar mais".
+- **INV-SEARCH-06:** o que se abre ou toca pela busca entra nas recentes (até 10, sem repetir, o mais novo em cima, X em cada uma e "Limpar buscas recentes"), no aparelho e separadas por conta (`storage` de `useAuth()`); os termos antigos (`aurastream_recent_searches`) são apagados.
+- **INV-SEARCH-07:** não há fileira de gêneros; a busca por voz e a grade continuam.
+- **INV-SEARCH-08:** buscar não gasta busca do YouTube (só tocar segue as regras INV-PLAY; a consulta em lote ao cache nunca gasta).
+
 ## Desempenho: o que o app baixa e como as capas carregam
 
 Diagnóstico, medições e o plano em [Auditoria de desempenho](../specs/current/performance-audit.spec.md). Invariantes que não podem quebrar:
@@ -233,6 +246,6 @@ Atualize este master quando mudar a arquitetura transversal do domínio, a propr
 - **Segundo plano e tela de bloqueio:** no **navegador** do iPhone a faixa completa (player oculto do YouTube) continua tocando com a tela bloqueada e com o app minimizado (T04, 2026-10-25, Microsoft Edge, iPhone 11). No **app instalado na tela inicial (PWA)** ela pausa, e o play da tela de bloqueio não religa: é uma restrição do iOS a mídia de apps instalados, já documentada, e a decisão foi usar o navegador. Um áudio nativo (prévia de 30 s, downloads) é o que o iOS mais respeita em segundo plano. Se a faixa completa parar enquanto o app esteve fora, na volta o app tenta retomá-la sozinho se a ausência foi de até 10 minutos (INV-PLAY-29; que o iPhone aceite isso é hipótese até o T37); sem som, ou passado esse tempo, a tela mostra ▶ com um aviso, em vez de parecer que toca. **Antes de chamar de regressão, confira em qual dos dois o problema aparece:** a tela cheia sem barra de endereço indica o PWA; o mesmo teste no navegador mostra se algo mudou de fato.
 - **Diagnóstico:** Ajustes > "Diagnóstico de reprodução" lista, com a hora, o que aconteceu nas últimas reproduções (toque, vídeo resolvido em quantos ms, player carregado, começou a tocar, sem som, app em segundo plano e se a faixa avançou enquanto estava fora) e tem "Copiar". Serve para relatar uma faixa que não toca sem precisar do inspetor do Safari. `scripts/check-deploy.mjs` avisa se as funções não estiverem em `gru1`.
 
-- [Busca enquanto digita](../specs/current/search-as-you-type.spec.md) (BUSCA-1, decidido em 2026-12-25, não implementado).
+- [Busca enquanto digita](../specs/current/search-as-you-type.spec.md) (BUSCA-1, implementado; invariantes INV-SEARCH-01 a 08).
 - [Paginação das mais tocadas do artista](../specs/current/artist-top-tracks-paging.spec.md) (ARTISTA-1, decidido em 2026-12-25 e implementado em 2026-12-27, INV-CAT-08; ainda sem teste no iPhone).
 - [Retomar a faixa ao voltar ao app](../specs/current/resume-after-leaving.spec.md) (RETOMA-1, decidido e implementado em 2026-12-25, INV-PLAY-29; ainda sem teste no iPhone).

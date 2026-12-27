@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { Bell, ChevronLeft, Search, Loader2, Settings, Mic, X, Clock } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Bell, ChevronLeft, Search, Settings, Mic, X } from 'lucide-react';
 
 interface SpeechRecognitionResultLike {
   transcript?: string;
@@ -40,15 +40,12 @@ interface TopBarProps {
   showSearch: boolean;
   searchQuery: string;
   onSearchChange: (query: string) => void;
-  searchScope?: 'catalog' | 'online';
-  onSearchScopeChange?: (scope: 'catalog' | 'online') => void;
-  onSubmitOnlineSearch: (query?: string) => void;
-  isSearchingOnline: boolean;
+  /** The person is searching (the box was focused and not cancelled): shows "Cancelar". */
+  searchActive: boolean;
+  onSearchFocus: () => void;
+  onSearchCancel: () => void;
+  onSubmitSearch: (query?: string) => void;
   onOpenSettings: () => void;
-  recentSearches?: string[];
-  onSelectRecentSearch?: (term: string) => void;
-  onClearRecentSearches?: () => void;
-  onRemoveRecentSearch?: (term: string) => void;
   hideSettingsButton?: boolean;
   /** Unread notices to show on the bell; without any (or without this) there is no bell. */
   unreadNotices?: number;
@@ -65,20 +62,19 @@ export const TopBar: React.FC<TopBarProps> = ({
   showSearch,
   searchQuery,
   onSearchChange,
-  searchScope,
-  onSubmitOnlineSearch,
-  isSearchingOnline,
+  searchActive,
+  onSearchFocus,
+  onSearchCancel,
+  onSubmitSearch,
   onOpenSettings,
-  recentSearches = [],
-  onSelectRecentSearch,
-  onClearRecentSearches,
-  onRemoveRecentSearch,
   hideSettingsButton = false,
   unreadNotices = 0,
   onOpenNotices
 }) => {
   const [isListening, setIsListening] = useState(false);
   const [hasSpeechSupport, setHasSpeechSupport] = useState(false);
+
+  const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     setHasSpeechSupport(Boolean(getSpeechRecognitionCtor()));
@@ -96,7 +92,7 @@ export const TopBar: React.FC<TopBarProps> = ({
       recognition.onresult = (event) => {
         const text = event.results?.[0]?.[0]?.transcript?.trim();
         if (text) {
-          onSubmitOnlineSearch(text);
+          onSubmitSearch(text);
         }
       };
       recognition.onerror = () => setIsListening(false);
@@ -110,7 +106,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
       e.preventDefault();
-      if (searchScope === 'online') onSubmitOnlineSearch();
+      onSubmitSearch();
     }
   };
 
@@ -163,6 +159,8 @@ export const TopBar: React.FC<TopBarProps> = ({
               <div className="relative flex-1">
                 <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-[18px] h-[18px] text-label-secondary" />
                 <input
+                  ref={inputRef}
+                  onFocus={onSearchFocus}
                   type="search"
                   inputMode="search"
                   enterKeyHint="search"
@@ -200,84 +198,19 @@ export const TopBar: React.FC<TopBarProps> = ({
                 </div>
               </div>
 
-              {searchScope === 'online' && searchQuery.trim() && (
+              {searchActive && (
                 <button
                   type="button"
-                  onClick={() => onSubmitOnlineSearch()}
-                  disabled={isSearchingOnline}
-                  className="h-11 px-4 rounded-xl bg-accent hover:bg-accent-pressed disabled:opacity-50 text-white text-[15px] font-semibold flex items-center gap-1.5 shrink-0 active:scale-95 transition-all"
+                  onClick={() => {
+                    inputRef.current?.blur();
+                    onSearchCancel();
+                  }}
+                  className="h-11 shrink-0 text-[17px] text-accent active:opacity-60"
                 >
-                  {isSearchingOnline ? <Loader2 className="w-4 h-4 animate-spin" /> : <span>Buscar</span>}
+                  Cancelar
                 </button>
               )}
             </div>
-
-            {/* Quick discovery genre/compilation chips and recent searches */}
-            {!searchQuery && (
-              <div className="space-y-2">
-                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-1 pb-1" role="group" aria-label="Sugestões de busca">
-                  {['Alternativo 2000', 'Verão 98', 'Flashback', 'Dance', 'Pop', 'Lo-Fi', 'Rock'].map((genre) => (
-                    <button
-                      key={genre}
-                      type="button"
-                      onClick={() => onSubmitOnlineSearch(genre)}
-                      className="px-3.5 py-2 rounded-full material-thin ring-[0.5px] ring-white/10 text-label text-xs font-medium whitespace-nowrap active:scale-95 transition-all hover:bg-white/15 shrink-0 shadow-sm"
-                    >
-                      {genre}
-                    </button>
-                  ))}
-                </div>
-
-                {recentSearches.length > 0 && (
-                  <div className="pt-1" aria-label="Buscas recentes">
-                    <div className="flex items-center justify-between px-1 pb-1">
-                      <span className="text-xs font-semibold text-label-secondary uppercase tracking-wider flex items-center gap-1.5">
-                        <Clock className="w-3.5 h-3.5" aria-hidden="true" />
-                        Buscas recentes
-                      </span>
-                      {onClearRecentSearches && (
-                        <button
-                          type="button"
-                          onClick={onClearRecentSearches}
-                          className="px-2 py-1 text-xs font-medium text-accent hover:underline active:opacity-60"
-                        >
-                          Limpar
-                        </button>
-                      )}
-                    </div>
-                    <div className="flex flex-wrap gap-1.5 pt-1">
-                      {recentSearches.map((term) => (
-                        <div
-                          key={term}
-                          className="group flex items-center gap-1 pl-3 pr-1.5 py-1 rounded-xl bg-fill-tertiary text-label text-[13px] font-medium hover:bg-white/15 transition-all"
-                        >
-                          <button
-                            type="button"
-                            onClick={() => (onSelectRecentSearch ? onSelectRecentSearch(term) : onSubmitOnlineSearch(term))}
-                            className="py-1 text-left"
-                          >
-                            {term}
-                          </button>
-                          {onRemoveRecentSearch && (
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                onRemoveRecentSearch(term);
-                              }}
-                              aria-label={`Remover ${term} do histórico`}
-                              className="w-6 h-6 flex items-center justify-center rounded-full text-label-secondary hover:text-label"
-                            >
-                              <X className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
           </div>
         )}
       </header>

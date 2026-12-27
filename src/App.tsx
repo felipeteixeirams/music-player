@@ -12,6 +12,8 @@ import { AddToPlaylistSheet } from './components/AddToPlaylistSheet';
 import { SmartPlaylistSheet } from './components/SmartPlaylistSheet';
 import { SpotifyImportSheet } from './components/SpotifyImportSheet';
 import { TopBar } from './components/TopBar';
+import { RecentSearches, SearchSuggestions, SUGGEST_MIN_LENGTH, useSuggestions } from './components/SearchSuggestions';
+import { addRecent, albumItem, createSearchCache, discardLegacyTerms, loadRecent, removeRecent, saveRecent, type RecentItem } from './utils/recentSearches';
 import { CategoryTiles } from './components/CategoryTiles';
 import { SettingsMenu } from './components/SettingsMenu';
 import { TrackCarousel } from './components/TrackCarousel';
@@ -109,7 +111,14 @@ const MusicAppContent: React.FC = () => {
   const personalMixes = usePersonalMixes({ entries: historyEntries, liked: likedTracks, feed: feed?.categories, storage });
   const activeMix = selectedMixId ? personalMixes.find((mix) => mix.id === selectedMixId) ?? null : null;
   const [searchQuery, setSearchQuery] = useState<string>('');
-  const [searchScope, setSearchScope] = useState<'catalog' | 'online'>('catalog');
+  // True from the focus of the search box until "Cancelar" (INV-SEARCH-01)
+  const [searchActive, setSearchActive] = useState(false);
+  // One request per text, shared by the list shown while typing and by the results of Enter (INV-SEARCH-03)
+  const [searchCache] = useState(() => createSearchCache({
+    page: (query, signal) => fetchSearchPage(query, 0, signal),
+    artists: fetchArtistSearch,
+    podcasts: fetchPodcastSearch
+  }));
   // Each submit starts a new search, even for the same words
   const [submittedSearch, setSubmittedSearch] = useState<{ query: string; id: number } | null>(null);
   const [isCacheSettingsOpen, setIsCacheSettingsOpen] = useState<boolean>(false);
@@ -185,9 +194,8 @@ const MusicAppContent: React.FC = () => {
     // Tapping Library again goes back to its menu
     setLibraryView(null);
     setNoticesFromHome(false);
-    // Text typed in the search box belongs to the search screen; left behind it would filter the others
-    if (tab !== 'search') setSearchQuery('');
-    if (tab === 'search') setSearchScope('online');
+    // The search ends with its screen
+    if (tab !== 'search') endSearch();
   };
 
   // Collection open on screen, if any
@@ -204,7 +212,7 @@ const MusicAppContent: React.FC = () => {
   // Online search results, loaded page by page
   const onlineSearch = usePagedTracks(
     submittedSearch ? `search:${submittedSearch.id}:${submittedSearch.query}` : null,
-    (index, signal) => fetchSearchPage(submittedSearch!.query, index, signal)
+    (index, signal) => (index === 0 ? searchCache.get(submittedSearch!.query).page : fetchSearchPage(submittedSearch!.query, index, signal))
   );
 
   // Artists matching the submitted search, and the artist page open on top of it
@@ -214,64 +222,46 @@ const MusicAppContent: React.FC = () => {
   const selectedArtist = artistStack[artistStack.length - 1] ?? null;
   const [selectedAlbum, setSelectedAlbum] = useState<AlbumSummary | null>(null);
   const [searchPodcasts, setSearchPodcasts] = useState<PodcastShowSummary[]>([]);
-  const [recentSearches, setRecentSearches] = useState<string[]>(() => {
-    try {
-      const saved = localStorage.getItem('aurastream_recent_searches');
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
-  });
+  const [recentItems, setRecentItems] = useState<RecentItem[]>(() => loadRecent(storage));
+  useEffect(() => setRecentItems(loadRecent(storage)), [storage]);
+  useEffect(() => discardLegacyTerms(localStorage), []);
 
-  const saveRecentSearch = (q: string) => {
-    const term = q.trim();
-    if (!term) return;
-    setRecentSearches((prev) => {
-      const updated = [term, ...prev.filter((t) => t.toLowerCase() !== term.toLowerCase())].slice(0, 10);
-      try {
-        localStorage.setItem('aurastream_recent_searches', JSON.stringify(updated));
-      } catch {}
-      return updated;
-    });
+  // What is opened or played from the search (INV-SEARCH-06)
+  const changeRecent = (change: (list: RecentItem[]) => RecentItem[]) => {
+    const next = change(loadRecent(storage));
+    saveRecent(storage, next);
+    setRecentItems(next);
   };
-
-  const removeRecentSearch = (term: string) => {
-    setRecentSearches((prev) => {
-      const updated = prev.filter((t) => t !== term);
-      try {
-        localStorage.setItem('aurastream_recent_searches', JSON.stringify(updated));
-      } catch {}
-      return updated;
-    });
-  };
-
-  const clearRecentSearches = () => {
-    setRecentSearches([]);
-    try {
-      localStorage.removeItem('aurastream_recent_searches');
-    } catch {}
-  };
+  const remember = (item: RecentItem) => changeRecent((list) => addRecent(list, item));
 
   useEffect(() => {
     setSearchArtists([]);
     setSearchPodcasts([]);
     if (!submittedSearch) return;
-    const controller = new AbortController();
-    fetchArtistSearch(submittedSearch.query, controller.signal).then(setSearchArtists, () => undefined);
-    fetchPodcastSearch(submittedSearch.query, controller.signal).then((shows) => setSearchPodcasts(shows.slice(0, 8)), () => undefined);
-    return () => controller.abort();
-  }, [submittedSearch]);
+    let current = true;
+    const request = searchCache.get(submittedSearch.query);
+    request.artists.then((artists) => current && setSearchArtists(artists), () => undefined);
+    request.podcasts.then((shows) => current && setSearchPodcasts(shows), () => undefined);
+    return () => {
+      current = false;
+    };
+  }, [submittedSearch, searchCache]);
 
   const performOnlineSearch = useCallback((overrideQuery?: string) => {
     const query = (typeof overrideQuery === 'string' ? overrideQuery : searchQuery).trim();
     if (!query) return;
-    if (typeof overrideQuery === 'string') {
-      setSearchQuery(query);
-      setSearchScope('online');
-    }
-    saveRecentSearch(query);
+    if (typeof overrideQuery === 'string') setSearchQuery(query);
+    setSearchActive(true);
+    searchCache.get(query);
+    searchCache.pin(query);
     setSubmittedSearch((prev) => ({ query, id: (prev?.id ?? 0) + 1 }));
-  }, [searchQuery]);
+  }, [searchQuery, searchCache]);
+
+  const endSearch = () => {
+    setSearchActive(false);
+    setSearchQuery('');
+    setSubmittedSearch(null);
+  };
 
   const historicMatches = useHistoricMatches(submittedSearch?.query || searchQuery);
 
@@ -352,27 +342,55 @@ const MusicAppContent: React.FC = () => {
     return Array.from(map.values());
   }, [feed]);
 
-  // Search inside what is already loaded, and the favorites library
-  const filteredCatalogTracks = useMemo(() => {
-    if (searchQuery.trim() && searchScope === 'catalog') {
-      const q = searchQuery.toLowerCase().trim();
-      return allLiveTracks.filter(
-        (t) =>
-          t.title.toLowerCase().includes(q) ||
-          t.artist.toLowerCase().includes(q) ||
-          t.album.toLowerCase().includes(q) ||
-          t.style.toLowerCase().includes(q)
-      );
-    }
-    if (activeTab === 'library') return likedTracks;
-    return allLiveTracks;
-  }, [allLiveTracks, searchQuery, searchScope, likedTracks, activeTab]);
-
   const inDetail = Boolean(activeCategory || selectedArtist || activeMix || podcastView || selectedAlbum);
   const isSearchTab = activeTab === 'search' && !inDetail;
   const isRadioTab = activeTab === 'radio' && !inDetail;
   const isLibraryTab = activeTab === 'library' && !inDetail;
-  const hasTypedQuery = searchQuery.trim().length > 0;
+  const typedQuery = searchQuery.trim();
+  const suggestQuery = isSearchTab && !submittedSearch && typedQuery.length >= SUGGEST_MIN_LENGTH ? typedQuery : null;
+  const suggestions = useSuggestions(suggestQuery, searchCache);
+
+  const openAlbumFromSearch = (album: AlbumSummary) => {
+    remember(albumItem(album));
+    setArtistStack([]);
+    setSelectedAlbum(album);
+  };
+  const openArtistFromSearch = (artist: ArtistSummary) => {
+    remember({ type: 'artist', data: artist });
+    setSelectedAlbum(null);
+    setArtistStack([artist]);
+  };
+  const openShowFromSearch = (show: PodcastShowSummary) => {
+    remember({ type: 'podcast', data: show });
+    setPodcastView({ kind: 'show', show, from: 'search' });
+  };
+  /** A tap on the row of the current song in the full results (the rows are in the order of the tracks). */
+  const rememberCurrentRow = (event: React.MouseEvent<HTMLDivElement>) => {
+    const target = event.target as Element;
+    if (target.closest('button')) return;
+    const row = target.closest('[role="button"]');
+    const track = row ? onlineSearch.tracks[Array.from(event.currentTarget.querySelectorAll('[role="button"]')).indexOf(row)] : undefined;
+    if (track && track.id === currentTrack?.id) remember({ type: 'track', data: track });
+  };
+  /** A row of the suggestions or of the recent searches: a song plays, anything else opens. */
+  const openSearchItem = (item: RecentItem) => {
+    if (item.type === 'artist') openArtistFromSearch(item.data);
+    else if (item.type === 'podcast') openShowFromSearch(item.data);
+    else if (item.type !== 'track') openAlbumFromSearch(item.data);
+    else if (currentTrack?.id === item.data.id) {
+      remember(item);
+      togglePlayPause();
+    } else {
+      remember(item);
+      const found = suggestions.results;
+      const fromList = found?.tracks.some((track) => track.id === item.data.id);
+      playTrack(
+        item.data,
+        fromList ? found!.tracks : [item.data],
+        fromList && found!.nextIndex !== null ? searchSource(typedQuery, found!.nextIndex) : undefined
+      );
+    }
+  };
   // The bell is only on the first screen of the home, and only with something new in a box that could be read (INV-NOT-01)
   const showsBell = activeTab === 'home' && !inDetail && noticesStatus === 'ready';
   const openNoticesFromHome = () => {
@@ -518,20 +536,16 @@ const MusicAppContent: React.FC = () => {
           searchQuery={searchQuery}
           onSearchChange={(q) => {
             setSearchQuery(q);
-            // Clearing the box ends the search: back to browsing
-            if (!q.trim()) setSubmittedSearch(null);
+            // Another text leaves the full results for the list that follows the typing
+            if (q.trim() !== submittedSearch?.query) setSubmittedSearch(null);
           }}
-          searchScope={searchScope}
-          onSearchScopeChange={(scope) => setSearchScope(scope)}
-          onSubmitOnlineSearch={performOnlineSearch}
-          isSearchingOnline={onlineSearch.isLoading}
+          searchActive={searchActive}
+          onSearchFocus={() => setSearchActive(true)}
+          onSearchCancel={endSearch}
+          onSubmitSearch={performOnlineSearch}
           onOpenSettings={() => setIsSettingsOpen(true)}
           unreadNotices={showsBell ? unreadNotices : 0}
           onOpenNotices={openNoticesFromHome}
-          recentSearches={recentSearches}
-          onSelectRecentSearch={performOnlineSearch}
-          onClearRecentSearches={clearRecentSearches}
-          onRemoveRecentSearch={removeRecentSearch}
         />
 
         <SettingsMenu
@@ -632,7 +646,7 @@ const MusicAppContent: React.FC = () => {
               onOpenShow={(show) => setPodcastView({ kind: 'show', show, from: 'library' })}
             />
           ) : isSearchTab ? (
-            searchScope === 'online' ? (
+            submittedSearch ? (
               onlineSearch.isLoading ? (
                 <div className="px-4 py-12 text-center text-label-secondary space-y-3">
                   <Loader2 className="w-7 h-7 text-accent animate-spin mx-auto" />
@@ -640,16 +654,13 @@ const MusicAppContent: React.FC = () => {
                 </div>
               ) : onlineSearch.tracks.length > 0 ? (
                 <>
-                <HistoricCdsRow entries={historicMatches} onOpen={(album) => { setArtistStack([]); setSelectedAlbum(album); }} />
+                <HistoricCdsRow entries={historicMatches} onOpen={openAlbumFromSearch} />
                 {searchArtists.length > 0 && (
                   <section aria-label="Artistas" className="px-4 pb-2">
                     <h2 className="text-[22px] font-bold text-label tracking-tight mb-2">Artistas</h2>
                     <div className="flex gap-4 overflow-x-auto">
                       {searchArtists.map((artist) => (
-                        <button key={artist.id} onClick={() => {
-                            setSelectedAlbum(null);
-                            setArtistStack([artist]);
-                          }} className="flex w-24 shrink-0 flex-col items-center gap-1.5 active:opacity-60">
+                        <button key={artist.id} onClick={() => openArtistFromSearch(artist)} className="flex w-24 shrink-0 flex-col items-center gap-1.5 active:opacity-60">
                           <RemoteImage src={artist.pictureUrl} alt="" referrerPolicy="no-referrer" loading="lazy" className="h-24 w-24 rounded-full object-cover bg-fill-tertiary" />
                           <span className="w-full truncate text-center text-[13px] text-label">{artist.name}</span>
                         </button>
@@ -662,7 +673,7 @@ const MusicAppContent: React.FC = () => {
                     <h2 className="text-[22px] font-bold text-label tracking-tight mb-2">Podcasts</h2>
                     <div className="flex gap-3 overflow-x-auto">
                       {searchPodcasts.map((show) => (
-                        <button key={show.id} onClick={() => setPodcastView({ kind: 'show', show, from: 'search' })} className="flex w-28 shrink-0 flex-col gap-1.5 text-left active:opacity-60">
+                        <button key={show.id} onClick={() => openShowFromSearch(show)} className="flex w-28 shrink-0 flex-col gap-1.5 text-left active:opacity-60">
                           <RemoteImage src={show.coverUrl} alt="" referrerPolicy="no-referrer" loading="lazy" className="h-28 w-28 rounded-cover object-cover bg-fill-tertiary" />
                           <span className="w-full truncate text-[13px] text-label">{show.title}</span>
                         </button>
@@ -681,10 +692,7 @@ const MusicAppContent: React.FC = () => {
                         {entries.map((album) => (
                           <button
                             key={album.id}
-                            onClick={() => {
-                              setArtistStack([]);
-                              setSelectedAlbum(album);
-                            }}
+                            onClick={() => openAlbumFromSearch(album)}
                             className="flex w-32 shrink-0 flex-col gap-1.5 text-left active:opacity-60"
                           >
                             <RemoteImage src={album.coverUrl} alt="" referrerPolicy="no-referrer" loading="lazy" className="h-32 w-32 rounded-cover object-cover bg-fill-tertiary shadow-md" />
@@ -698,31 +706,38 @@ const MusicAppContent: React.FC = () => {
                     </section>
                   )
                 )}
-                <TrackList
-                  tracks={onlineSearch.tracks}
-                  title="Músicas Encontradas"
-                  onTrackSelect={(track) => playTrack(track, onlineSearch.tracks, onlineSearch.nextIndex !== null && submittedSearch ? searchSource(submittedSearch.query, onlineSearch.nextIndex) : undefined)}
-                  hasMore={onlineSearch.hasMore}
-                  isLoadingMore={onlineSearch.isLoadingMore}
-                  error={onlineSearch.error}
-                  onLoadMore={onlineSearch.loadMore}
-                  onRetry={onlineSearch.retry}
-                />
+                {/* The row of the song already loaded only pauses or resumes (no onTrackSelect): it is a recent too */}
+                <div onClickCapture={rememberCurrentRow}>
+                  <TrackList
+                    tracks={onlineSearch.tracks}
+                    title="Músicas Encontradas"
+                    onTrackSelect={(track) => {
+                      remember({ type: 'track', data: track });
+                      playTrack(track, onlineSearch.tracks, onlineSearch.nextIndex !== null ? searchSource(submittedSearch.query, onlineSearch.nextIndex) : undefined);
+                    }}
+                    hasMore={onlineSearch.hasMore}
+                    isLoadingMore={onlineSearch.isLoadingMore}
+                    error={onlineSearch.error}
+                    onLoadMore={onlineSearch.loadMore}
+                    onRetry={onlineSearch.retry}
+                  />
+                </div>
                 </>
               ) : historicMatches.length > 0 ? (
                 <div className="pt-2">
-                  <HistoricCdsRow entries={historicMatches} onOpen={(album) => { setArtistStack([]); setSelectedAlbum(album); }} />
+                  <HistoricCdsRow entries={historicMatches} onOpen={openAlbumFromSearch} />
                 </div>
-              ) : submittedSearch || onlineSearch.error || hasTypedQuery ? (
+              ) : historicMatches.length > 0 ? (
+                <div className="pt-2">
+                  <HistoricCdsRow entries={historicMatches} onOpen={openAlbumFromSearch} />
+                </div>
+              ) : (
                 <div className="px-4 py-10 text-center text-label-secondary text-xs space-y-2">
                   <div className="w-12 h-12 rounded-card bg-fill-tertiary flex items-center justify-center mx-auto text-accent">
                     <Globe className="w-6 h-6" />
                   </div>
                   <p role={onlineSearch.error ? 'alert' : undefined}>
-                    {onlineSearch.error ||
-                      (submittedSearch
-                        ? `Nenhuma faixa encontrada para "${submittedSearch.query}".`
-                        : `Toque em "Buscar" para encontrar "${searchQuery}" em toda a web.`)}
+                    {onlineSearch.error || `Nenhuma faixa encontrada para "${submittedSearch.query}".`}
                   </p>
                   {onlineSearch.error && (
                     <button
@@ -733,48 +748,19 @@ const MusicAppContent: React.FC = () => {
                     </button>
                   )}
                 </div>
-              ) : (
-                <CategoryTiles
-                  pages={feed?.categories}
-                  onSelectCategory={(id) => setSelectedCategoryId(id)}
-                  onSelectRadio={() => handleSelectTab('radio')}
-                  onSelectPodcasts={() => setPodcastView({ kind: 'home' })}
-                />
               )
-            ) : hasTypedQuery ? (
-              <div className="pt-1 space-y-3">
-                <HistoricCdsRow entries={historicMatches} onOpen={(album) => { setArtistStack([]); setSelectedAlbum(album); }} />
-                <TrackList
-                  tracks={filteredCatalogTracks}
-                  title={`Resultados para "${searchQuery}"`}
-                  emptyMessage="Nenhuma música encontrada nas faixas já carregadas."
-                  onTrackSelect={(track) => playTrack(track, filteredCatalogTracks)}
-                />
-                <div className="px-4 pt-2">
-                  <button
-                    onClick={() => {
-                      setSearchScope('online');
-                      performOnlineSearch();
-                    }}
-                    className="w-full p-3 rounded-card bg-elevated hover:bg-elevated-2 flex items-center justify-between text-left transition-all active:scale-[0.98]"
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <div className="w-7 h-7 rounded-lg bg-fill-tertiary text-accent flex items-center justify-center">
-                        <Globe className="w-4 h-4" />
-                      </div>
-                      <div>
-                        <span className="text-xs font-semibold text-label">
-                          Buscar "{searchQuery}" em toda a web
-                        </span>
-                        <p className="text-[13px] text-label-secondary">
-                          Músicas, artistas e álbuns oficiais online
-                        </p>
-                      </div>
-                    </div>
-                    <span className="text-[15px] text-accent">Ir ➔</span>
-                  </button>
-                </div>
+            ) : suggestQuery ? (
+              <div className="pt-1">
+                <HistoricCdsRow entries={historicMatches} onOpen={openAlbumFromSearch} />
+                <SearchSuggestions query={suggestQuery} {...suggestions} onOpen={openSearchItem} hasOtherResults={historicMatches.length > 0} />
               </div>
+            ) : searchActive && recentItems.length > 0 ? (
+              <RecentSearches
+                items={recentItems}
+                onOpen={openSearchItem}
+                onRemove={(item) => changeRecent((list) => removeRecent(list, item))}
+                onClear={() => changeRecent(() => [])}
+              />
             ) : (
               <CategoryTiles
                 pages={feed?.categories}

@@ -1,6 +1,8 @@
 # Busca enquanto digita (BUSCA-1)
 
-Status: **decidido em 2026-12-25, não implementado.**
+Status: **implementado (BUSCA-1); não testado em aparelho.** Invariantes INV-SEARCH-01 a 08 no [master](../../masters/music-integrations.md).
+
+Escolha de implementação do AC2: os artistas vêm primeiro (entre eles, o nome que casa melhor); depois os demais, pelo nome que casa melhor (igual, começa com, contém), mantendo nos empates a ordem do catálogo.
 
 Do master [Integrações de música](../../masters/music-integrations.md).
 
