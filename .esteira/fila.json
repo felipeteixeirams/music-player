@@ -728,6 +728,25 @@
    "frente": "Catálogo",
    "validar": true,
    "bloqueio": "decisao"
+  },
+  {
+   "id": "BUILD-1",
+   "titulo": "Autorizar os scripts de instalação (allowScripts) e tirar o aviso do build",
+   "fase": "pronto",
+   "faseDesde": "2026-12-27T03:51",
+   "risco": "normal",
+   "arquivos": [
+    "package.json",
+    "package-lock.json",
+    "docs/masters/accounts-and-data.md",
+    "docs/README.md",
+    "docs/specs/current/install-scripts.spec.md"
+   ],
+   "spec": "docs/specs/current/install-scripts.spec.md",
+   "dep": null,
+   "obs": "Prioridade baixa (usuário, 2026-12-27): fim da fila. Registrar allowScripts no package.json para esbuild 0.28.2, esbuild 0.27.0 (dev, via @vercel/node) e protobufjs 7.6.6 (npm install-scripts ls/approve). Feito quando npm ci, build e testes seguem iguais e o aviso some. O aviso \"Unknown env config cache-dir\" não vem do repositório (hipótese: variável no painel da Vercel) e fica fora.",
+   "resultado": null,
+   "frente": "Publicação"
   }
  ]
 }
