@@ -700,7 +700,7 @@
   {
    "id": "BUSCA-1",
    "titulo": "Busca enquanto digita, com recentes com foto",
-   "fase": "integracao",
+   "fase": "entregue",
    "faseDesde": "2026-12-27T04:33",
    "risco": "alto",
    "arquivos": [
@@ -723,10 +723,22 @@
    ],
    "spec": "docs/specs/current/search-as-you-type.spec.md",
    "dep": null,
-   "obs": "Código em feat/BUSCA-1 (de78b08, local), testes e lint ok, sem revisão ainda. A conferência de escopo achou asserções removidas em tests/e2e/improvements.spec.ts (teste dos chips de gênero, que a spec removeu). Pergunta: a mudança no teste é intencional? Recomendo sim. | 2026-12-27: usuário confirmou que a retirada das asserções é intencional, exigindo teste do item recente (abrir, X, Limpar); autorizou guardar feat/BUSCA-1 no remoto, sem ir para a main.",
-   "resultado": null,
+   "obs": "Código em feat/BUSCA-1 (de78b08, local), testes e lint ok, sem revisão ainda. A conferência de escopo achou asserções removidas em tests/e2e/improvements.spec.ts (teste dos chips de gênero, que a spec removeu). Pergunta: a mudança no teste é intencional? Recomendo sim. | 2026-12-27: usuário confirmou que a retirada das asserções é intencional, exigindo teste do item recente (abrir, X, Limpar); autorizou guardar feat/BUSCA-1 no remoto, sem ir para a main. | P3: lista espera a parte mais lenta; falha de uma parte refaz as três; Enter sem faixas esconde artista/álbum; ramo morto em App.tsx:730; faixa atual por teclado não entra nas recentes. Segurança (baixas): texto da busca vai ao log do servidor sem scrub (anterior); volume ao iTunes; recentes corrompidas. O branch feat/BUSCA-1 não foi enviado como cópia separada.",
+   "resultado": {
+    "passou": true,
+    "o_que": "Busca enquanto digita, recentes com foto por conta, sem a fileira de gêneros (87a41d9). Sem SQL.",
+    "evidencia": "87a41d9: npm test passam, 0 falhas; lint limpo; e2e 286 passam, 2 falhas já conhecidas (INV-PLAY-24, playlist-suggestions); check-bundle ok; revisão e segurança aprovadas",
+    "naoExercitado": [
+     "iPhone: teclado, foco, Cancelar e layout no app instalado",
+     "conferência visual, TV e tela larga",
+     "catálogo real",
+     "busca por voz",
+     "falha parcial de artistas ou podcasts em e2e"
+    ]
+   },
    "frente": "Catálogo",
-   "validar": true
+   "validar": true,
+   "validacao": "pendente"
   },
   {
    "id": "BUILD-1",
