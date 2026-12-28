@@ -816,7 +816,7 @@
   },
   {
    "id": "LOGIN-3",
-   "titulo": "Pedido de código falha repetidamente com 'servidor indisponível'",
+   "titulo": "App desloga sozinho e o pedido de código falha",
    "fase": "decisao",
    "faseDesde": "2026-12-28T21:58",
    "risco": "alto",
@@ -825,7 +825,7 @@
    ],
    "spec": null,
    "dep": null,
-   "obs": "Relato de 2026-12-28 17:56 (horário do usuário). Às 21:58 UTC o /api/health?deep=1 estava ok e a status page do Supabase sem falha geral: hipótese de falha só no envio do código (e-mail/SMTP) com erro 5xx que o LOGIN-1 mostra como indisponibilidade. Falta o log de Auth do Supabase.",
+   "obs": "Relato de 2026-12-28 17:56 (horário do usuário). Às 21:58 UTC o /api/health?deep=1 estava ok e a status page do Supabase sem falha geral: hipótese de falha só no envio do código (e-mail/SMTP) com erro 5xx que o LOGIN-1 mostra como indisponibilidade. Falta o log de Auth do Supabase. | O usuário confirmou que o app desloga sozinho. Pelo código, saem da sessão: (a) 401 em /api (deixa o aviso \"Sua sessão terminou\") e (b) a biblioteca do Supabase ao falhar a renovação do token sem ser erro passageiro (sem aviso; hipótese). Pedidos os logs de /token e /otp e as opções de Sessions do painel.",
    "resultado": null,
    "frente": "Login"
   }
