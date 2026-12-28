@@ -813,6 +813,21 @@
    "obs": "2026-12-27: orquestrador relata 11 vulnerabilidades (1 crítica), não investigadas. Avaliar quais chegam ao app publicado. AGENTS.md: não aplicar npm audit fix --force sem avaliar. Também relatou 288 entradas do lock sem resolved/integrity e install-scripts.spec.md desatualizada. Falta a spec.",
    "resultado": null,
    "frente": "Publicação"
+  },
+  {
+   "id": "LOGIN-3",
+   "titulo": "Pedido de código falha repetidamente com 'servidor indisponível'",
+   "fase": "decisao",
+   "faseDesde": "2026-12-28T21:58",
+   "risco": "alto",
+   "arquivos": [
+    "src/utils/authClient.ts"
+   ],
+   "spec": null,
+   "dep": null,
+   "obs": "Relato de 2026-12-28 17:56 (horário do usuário). Às 21:58 UTC o /api/health?deep=1 estava ok e a status page do Supabase sem falha geral: hipótese de falha só no envio do código (e-mail/SMTP) com erro 5xx que o LOGIN-1 mostra como indisponibilidade. Falta o log de Auth do Supabase.",
+   "resultado": null,
+   "frente": "Login"
   }
  ]
 }
