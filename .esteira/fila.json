@@ -832,8 +832,8 @@
   {
    "id": "TVAPP-1",
    "titulo": "Aplicativo de teste para Android TV",
-   "fase": "integracao",
-   "faseDesde": "2026-12-30T01:56",
+   "fase": "aguardando_humano",
+   "faseDesde": "2026-12-30T01:58",
    "risco": "alto",
    "arquivos": [
     "native/android-tv",
@@ -842,15 +842,18 @@
     "tsconfig.json",
     "docs/masters/design-system.md",
     "docs/README.md",
-    "docs/specs/current/android-tv-shell.spec.md"
+    "docs/specs/current/android-tv-shell.spec.md",
+    "public/tv.apk",
+    "vercel.json"
    ],
    "spec": "docs/specs/current/android-tv-shell.spec.md",
    "dep": null,
-   "obs": "",
+   "obs": "AC1 a AC6 prontos no branch claude/colab-banco-perfil (380d184, merge b7ece72), revisão e segurança aprovadas, APK compilado no Actions (run 52658659954, artefato aurastream-tv-apk). Falta o AC7 (public/tv.apk): a sessão não baixa o artefato (host blob.core.windows.net bloqueado) nem compila (SDK bloqueado). Não integrado na main.",
    "resultado": null,
    "frente": "TV",
    "validar": true,
-   "rodadasCorrecao": 1
+   "rodadasCorrecao": 1,
+   "bloqueio": "tecnico"
   }
  ]
 }
