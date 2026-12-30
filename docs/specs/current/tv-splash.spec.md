@@ -21,3 +21,7 @@ Logo com animação leve ao abrir. Ícone: manter as barrinhas atuais (recusada 
 - "Não carregar" é erro de rede ou HTTP da página principal, também depois de o site aparecer, ou 30 s sem o primeiro desenho. O limite de 30 s foi escolhido na implementação, não pelo usuário.
 - Limites conhecidos (não conferidos em aparelho): o erro só olha a página principal, então se ela abre e o JavaScript do site não chega, fica a tela de carregamento do próprio site; um erro de certificado, que o app nunca ignora, pode só ser percebido pelo limite de tempo; com o service worker do site instalado, sem rede o site pode abrir do cache em vez de mostrar o erro.
 
+
+## Complemento (usuário, 2026-12-30)
+
+A espera de 30 s antes da tela de erro está confirmada. A abertura em duplicidade (app de TV e depois a do site) vira o TV-4.
