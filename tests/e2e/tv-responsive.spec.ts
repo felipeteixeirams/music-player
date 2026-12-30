@@ -736,4 +736,32 @@ test.describe('TV-6: cursor do controle no menu lateral e nas músicas', () => {
     }
     await context.close();
   });
+
+  test('INV-TV-08 TV-6 AC5: no computador, "Cancelar" num diálogo devolve o cursor ao item que abriu, sem rolar a página', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await stubApi(page);
+    await page.addInitScript((playlists) => {
+      if (localStorage.getItem('legacy-seeded')) return;
+      localStorage.setItem('legacy-seeded', '1');
+      localStorage.setItem('aurastream_playlists', playlists);
+    }, JSON.stringify(Array.from({ length: 20 }, (_, i) => ({ id: `p${i}`, name: `Lista ${i + 1}`, createdAt: i, tracks: [] }))));
+    await page.goto('/');
+    await ok(item(page, 'Biblioteca'));
+    await ok(page.getByRole('button', { name: /^Playlists/ }));
+    await expect(page.getByRole('button', { name: /Lista 20/ })).toBeVisible();
+    // The keyboard is in use
+    await item(page, 'Biblioteca').focus();
+    await press(page, 'ArrowRight');
+    const opener = page.getByRole('button', { name: 'Nova playlist' });
+    await ok(opener);
+    const dialog = page.getByRole('dialog', { name: 'Nova playlist' });
+    await expect(dialog.getByLabel('Nome da playlist')).toBeFocused();
+    await press(page, 'Tab');
+    await expect(dialog.getByRole('button', { name: 'Cancelar' })).toBeFocused();
+    const before = await page.evaluate(() => window.scrollY);
+    await press(page, 'Enter');
+    await expect(dialog).toHaveCount(0);
+    await expect(opener).toBeFocused();
+    expect(await page.evaluate(() => window.scrollY), 'a página rolou').toBe(before);
+  });
 });

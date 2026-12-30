@@ -379,7 +379,7 @@ function isShown(el: HTMLElement): boolean {
  * Another page is left to the levels, and a cursor the arrows scrolled away from stays where the reading is.
  */
 function installCursorKeeper(): () => void {
-  let kept: { el: HTMLElement; page: string; key: string; section: string; index: number; shown: boolean } | null = null;
+  let kept: { el: HTMLElement; page: string; key: string; section: string; index: number; shown: boolean; covered?: boolean } | null = null;
 
   // No layout is read for these: they run at every move of the focus
   const pageNow = () =>
@@ -395,6 +395,11 @@ function installCursorKeeper(): () => void {
     const main = el instanceof HTMLElement ? el.closest('main') : null;
     if (!(el instanceof HTMLElement) || !main) {
       kept = null;
+      return;
+    }
+    // A dialog, sheet or menu drawn inside the content stands in for nothing: the item that opened it stays the one kept
+    if (el.closest(OVERLAY_SELECTOR)) {
+      if (kept) kept.covered = true;
       return;
     }
     const section = sectionOf(el);
@@ -425,7 +430,10 @@ function installCursorKeeper(): () => void {
         focusableIn(main).find((item) => !isEditableElement(item));
     }
     // Nothing yet (a spinner): the next change tries again
-    if (again) focusElement(again);
+    if (!again) return;
+    // Back from what covered the page: the page stays where it was
+    if (kept.covered && again === el) again.focus({ preventScroll: true });
+    else focusElement(again);
   };
 
   document.addEventListener('focusin', onFocus);
