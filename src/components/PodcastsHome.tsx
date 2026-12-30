@@ -214,7 +214,10 @@ export const PodcastsHome: React.FC<PodcastsHomeProps> = ({ onOpenShow }) => {
     <div
       className="px-4 pt-1 space-y-4"
       data-testid="podcasts-home"
-      data-tv-levels={JSON.stringify(selectedCategory ? [`podcasts:${selectedCategory.id}`] : [])}
+      data-tv-levels={JSON.stringify([
+        ...(selectedCategory ? [`podcasts:${selectedCategory.id}`] : []),
+        ...(query ? ['podcasts-search'] : [])
+      ])}
     >
       {/* Search Input Bar */}
       <form
@@ -243,6 +246,7 @@ export const PodcastsHome: React.FC<PodcastsHomeProps> = ({ onOpenShow }) => {
               setQuery('');
             }}
             aria-label="Limpar busca"
+            data-tv-back
             className="p-1 text-label-tertiary hover:text-label transition-colors"
           >
             <X className="w-4 h-4" />

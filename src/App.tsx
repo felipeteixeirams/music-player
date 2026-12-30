@@ -421,9 +421,11 @@ const MusicAppContent: React.FC = () => {
 
   // The pages open over the tab, outermost first: the TV remote takes the focus into a new one and back (tvRemote.ts)
   const libraryLevels: string[] = [];
-  for (let view = isLibraryTab ? libraryView : null; view; view = libraryParent(view)) libraryLevels.unshift(JSON.stringify(view));
+  // A page opened from the Library or from the search stays above it: what is under is still a level
+  for (let view = activeTab === 'library' ? libraryView : null; view; view = libraryParent(view)) libraryLevels.unshift(JSON.stringify(view));
   const pageLevels = [
     ...libraryLevels,
+    ...(activeTab === 'search' && (searchActive || submittedSearch) ? ['search'] : []),
     ...(activeCategory ? [`category:${activeCategory.id}`] : []),
     ...artistStack.map((artist) => `artist:${artist.id}`),
     ...(selectedAlbum ? [`album:${selectedAlbum.id}`] : []),
@@ -472,6 +474,11 @@ const MusicAppContent: React.FC = () => {
     // On a TV the search in progress is a level too: without this, "back" over its results would leave the app
     if (isRemoteDevice() && isSearchTab && (searchActive || submittedSearch)) {
       endSearch();
+      return true;
+    }
+    // On a TV only the home leaves the app: at the first screen of another tab, "back" goes there
+    if (isRemoteDevice() && activeTab !== 'home') {
+      handleSelectTab('home');
       return true;
     }
     return false;
@@ -581,11 +588,15 @@ const MusicAppContent: React.FC = () => {
           {activeMix ? (
             <MixScreen mix={activeMix} />
           ) : podcastView ? (
-            podcastView.kind === 'show' ? (
-              <PodcastScreen key={podcastView.show.id} show={podcastView.show} />
-            ) : (
-              <PodcastsHome onOpenShow={(show) => setPodcastView({ kind: 'show', show, from: 'home' })} />
-            )
+            <>
+              {/* On a TV the podcasts home stays mounted under a show opened from it: going back finds its category or search */}
+              {(podcastView.kind === 'home' || (podcastView.from === 'home' && isRemoteDevice())) && (
+                <div hidden={podcastView.kind === 'show'}>
+                  <PodcastsHome onOpenShow={(show) => setPodcastView({ kind: 'show', show, from: 'home' })} />
+                </div>
+              )}
+              {podcastView.kind === 'show' && <PodcastScreen key={podcastView.show.id} show={podcastView.show} />}
+            </>
           ) : selectedArtist ? (
             <>
               {/* The artist stays mounted under the album, so going back shows it at once */}

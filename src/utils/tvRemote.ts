@@ -194,10 +194,10 @@ const focusableIn = (scope: ParentNode): HTMLElement[] =>
   Array.from(scope.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(isVisibleElement);
 
 /** The first item of a level. Text fields are left out: focusing one opens the TV's keyboard. */
-function focusFirstIn(scope: ParentNode): boolean {
-  const items = focusableIn(scope).filter((el) => !isEditableElement(el));
-  if (items[0]) focusElement(items[0]);
-  return Boolean(items[0]);
+function focusFirstIn(scope: ParentNode): HTMLElement | undefined {
+  const first = focusableIn(scope).find((el) => !isEditableElement(el));
+  if (first) focusElement(first);
+  return first;
 }
 
 const labelOf = (el: HTMLElement) => `${el.tagName}|${el.getAttribute('aria-label') ?? el.textContent}`;
@@ -244,14 +244,31 @@ function installLevelFocus(): () => void {
   let recent: Opener[] = [];
   let stack: { level: HTMLElement | string; opener?: Opener }[] = openLevels().map((level) => ({ level }));
 
+  // What the last change of level asks of the focus, until the next key or tap: the screen of a level may be drawn
+  // (a spinner, then its content) well after the level is known
+  let wanted: { back: boolean; opener?: Opener } | null = null;
+  // Where the focus waits while the content is not there; never the side bar, which is not part of the page
+  let standIn: HTMLElement | undefined;
+
   const onKey = () => {
     fromRemote = true;
+    wanted = null;
   };
   const onPointer = () => {
     fromRemote = false;
+    wanted = null;
   };
   const onFocus = (event: FocusEvent) => {
     if (event.target instanceof HTMLElement) recent = [...recent.slice(-7), describe(event.target)];
+  };
+
+  /** The content of the page, or while it has none the way back above it. */
+  const focusPage = (lost: boolean) => {
+    const main = document.querySelector('main');
+    const header = document.querySelector('header');
+    const content = main ? focusFirstIn(main) : undefined;
+    if (content) standIn = undefined;
+    else if (lost && header) standIn = focusFirstIn(header);
   };
 
   const sync = () => {
@@ -268,22 +285,35 @@ function installLevelFocus(): () => void {
         : undefined;
     stack = levels.map((level) => stack.find((entry) => entry.level === level) ?? { level, opener });
     if (!fromRemote) return;
+    if (added.length > 0 || removed.length > 0) {
+      wanted = { back: added.length === 0, opener: added.length === 0 ? removed[0].opener : undefined };
+      standIn = undefined;
+    }
 
     const active = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
     const lost = !active || !active.isConnected || !isVisibleElement(active);
+    const waiting = lost || active === standIn;
     const scope = overlay ?? document.body;
 
-    if (added.length === 0 && removed.length > 0 && (lost || !scope.contains(active))) {
-      const back = removed[0].opener && findAgain(removed[0].opener, scope);
-      if (back) focusElement(back);
-      else focusFirstIn(scope);
+    // Back: to what opened the level, as soon as it is on screen again (the way back above the page is not it)
+    const away = waiting || !scope.contains(active) || Boolean(active?.closest('header') && !isEditableElement(active));
+    if (wanted?.back && away) {
+      const back = wanted.opener && findAgain(wanted.opener, scope);
+      if (back && !isEditableElement(back)) {
+        if (back !== active) focusElement(back);
+        standIn = undefined;
+      } else if (lost || !scope.contains(active)) {
+        if (overlay) focusFirstIn(overlay);
+        else {
+          focusPage(true);
+          // The opener may still come with the content: keep looking for it
+          standIn = document.activeElement as HTMLElement;
+        }
+      }
     } else if (overlay) {
       if (lost || !overlay.contains(active)) focusFirstIn(overlay);
-    } else if (added.length > 0 && lost) {
-      // Its content, or while it loads the way back above it: never the side bar, which is not part of the page
-      const main = document.querySelector('main');
-      const header = document.querySelector('header');
-      if (!(main && focusFirstIn(main)) && !(header && focusFirstIn(header))) focusFirstIn(document.body);
+    } else if (wanted && !wanted.back && waiting) {
+      focusPage(lost);
     }
   };
 

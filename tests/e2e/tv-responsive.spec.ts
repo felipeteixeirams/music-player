@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
-import { nav, stubApi, TOP_HITS } from './fixtures';
+import { nav, PODCAST_SHOW, stubApi, TOP_HITS } from './fixtures';
 
 test.describe('TV e telas horizontais (paisagem)', () => {
   test('em paisagem (960x540 e 1280x720), player expandido mostra capa, controles e letra juntos dentro da tela', async ({ page }) => {
@@ -107,6 +107,13 @@ async function openTv(browser: Browser, options: { lyrics?: boolean } = {}) {
 const back = (page: Page) =>
   page.evaluate(() => !window.dispatchEvent(new KeyboardEvent('keydown', { key: 'GoBack', bubbles: true, cancelable: true })));
 
+/** The script the shell runs on the Android "back", read from the shell itself: true when the app stays. */
+const backScript = () => {
+  const java = readFileSync('native/android-tv/app/src/main/java/app/aurastream/tv/NavigationPolicy.java', 'utf8');
+  const body = java.slice(java.indexOf('BACK_SCRIPT = String.join'), java.indexOf('private NavigationPolicy'));
+  return (body.match(/"(?:[^"\\\n]|\\.)*"/g) ?? []).slice(1).map((line) => JSON.parse(line) as string).join('\n');
+};
+
 /** OK on the remote, over an item the focus is on. */
 async function ok(target: Locator) {
   await target.focus();
@@ -134,6 +141,24 @@ async function openPlaylist(page: Page) {
   await page.getByLabel('Nome da playlist').fill('Da sala');
   await page.getByLabel('Nome da playlist').press('Enter');
   await expect(page.getByRole('heading', { level: 1, name: 'Da sala' })).toBeVisible();
+}
+
+/** Answers of a catalog route that arrive late, as on a TV box: the screen shows its spinner first. */
+async function slow(page: Page, param: string) {
+  await page.route((url) => url.pathname === '/api/search' && url.searchParams.has(param), async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    await route.fallback();
+  });
+}
+
+/** Where the focus is: the part of the screen that holds it ('body' when it is nowhere). */
+const focusRegion = (page: Page) =>
+  page.evaluate(() => document.activeElement?.closest('main, header, aside')?.tagName.toLowerCase() ?? 'body');
+
+async function openPodcasts(page: Page) {
+  await ok(nav(page, 'Buscar'));
+  await ok(page.getByRole('button', { name: /^Podcasts/ }));
+  return page.getByTestId('podcasts-home');
 }
 
 test.describe('TV-1: controle remoto no app de TV', () => {
@@ -275,6 +300,119 @@ test.describe('TV-1: controle remoto no app de TV', () => {
     const { context, page } = await openTv(browser);
     await expect(page.locator('html')).toHaveClass(/tv-perf/);
     await context.close();
+  });
+
+  test('INV-TV-01 AC1 AC2: um programa aberto de uma categoria de podcasts volta para a categoria, no item que abriu', async ({ browser }) => {
+    const { context, page } = await openTv(browser);
+    await page.route((url) => url.pathname === '/api/search' && url.searchParams.has('podcasts'), (route) => route.fulfill({ json: { shows: [PODCAST_SHOW] } }));
+    const podcasts = await openPodcasts(page);
+    await ok(podcasts.getByRole('button', { name: /^Comédia/ }));
+    const show = podcasts.getByRole('button', { name: /Despertar Zen/ }).first();
+    await ok(show);
+    await expect(page.getByRole('heading', { level: 1, name: 'Despertar Zen' })).toBeVisible();
+    expect(await back(page)).toBe(true);
+    await expect(podcasts.getByRole('button', { name: 'Todos os podcasts' })).toBeVisible();
+    await expect(show).toBeFocused();
+    await context.close();
+  });
+
+  test('INV-TV-01 AC1 AC2: na busca de podcasts, o programa volta aos resultados e o "voltar" seguinte limpa a busca', async ({ browser }) => {
+    const { context, page } = await openTv(browser);
+    const podcasts = await openPodcasts(page);
+    const box = podcasts.getByLabel('Buscar podcasts');
+    await box.fill('zen');
+    const show = podcasts.getByRole('list', { name: 'Podcasts encontrados' }).getByRole('button', { name: /Despertar Zen/ });
+    await ok(show);
+    await expect(page.getByRole('heading', { level: 1, name: 'Despertar Zen' })).toBeVisible();
+    expect(await back(page)).toBe(true);
+    await expect(box).toHaveValue('zen');
+    await expect(show).toBeFocused();
+
+    expect(await back(page)).toBe(true);
+    await expect(podcasts).toBeVisible();
+    await expect(box).toHaveValue('');
+    await expect.poll(() => focusRegion(page)).toBe('main');
+    expect(await back(page)).toBe(true);
+    await expect(podcasts).toBeHidden();
+    await context.close();
+  });
+
+  test('INV-TV-02 AC2: artista semelhante, com a página chegando depois, recebe o foco e devolve ao item na volta', async ({ browser }) => {
+    const { context, page } = await openTv(browser);
+    await slow(page, 'artist');
+    await ok(nav(page, 'Buscar'));
+    const box = page.getByRole('searchbox').first();
+    await box.fill('rock');
+    await box.press('Enter');
+    const artist = page.locator('section[aria-label="Artistas"] button').first();
+    await ok(artist);
+    await expect.poll(() => focusRegion(page)).toBe('main');
+    const similar = page.locator('section[aria-label="Artistas semelhantes"] button').first();
+    await ok(similar);
+    await expect(page.getByRole('heading', { level: 1, name: 'Artista Parecido' })).toBeVisible();
+    await expect(page.getByTestId('artist-page')).toBeVisible();
+    await expect.poll(() => focusRegion(page)).toBe('main');
+
+    expect(await back(page)).toBe(true);
+    await expect(similar).toBeFocused();
+    expect(await back(page)).toBe(true);
+    await expect(artist).toBeFocused();
+
+    // E dos resultados da busca principal: o foco não fica solto nem na barra lateral
+    expect(await back(page)).toBe(true);
+    await expect(artist).toBeHidden();
+    await expect.poll(() => focusRegion(page)).toBe('main');
+    await context.close();
+  });
+
+  test('INV-TV-02 AC2: um programa aberto da Biblioteca volta ao item que o abriu, não ao primeiro', async ({ browser }) => {
+    const { context, page } = await openTv(browser);
+    const shows = [1, 2, 3].map((n) => ({ ...PODCAST_SHOW, id: `700${n}`, title: `Programa ${n}` }));
+    await page.route((url) => url.pathname === '/api/search' && url.searchParams.has('podcasts'), (route) => route.fulfill({ json: { shows } }));
+    await page.route((url) => url.pathname === '/api/search' && url.searchParams.has('podcast'), (route) => {
+      const id = new URL(route.request().url()).searchParams.get('podcast');
+      return route.fulfill({ json: { show: { ...shows.find((show) => show.id === id), description: '' }, episodes: [] } });
+    });
+    const podcasts = await openPodcasts(page);
+    for (const show of shows) {
+      await podcasts.getByLabel('Buscar podcasts').fill('zen');
+      await ok(podcasts.getByRole('list', { name: 'Podcasts encontrados' }).getByRole('button', { name: new RegExp(show.title) }));
+      await ok(page.getByRole('button', { name: 'Seguir', exact: true }));
+      await expect(page.getByRole('button', { name: 'Seguindo' })).toBeVisible();
+      await back(page);
+    }
+    await ok(nav(page, 'Biblioteca'));
+    await ok(page.getByRole('button', { name: /^Podcasts/ }));
+    const second = page.locator('main').getByRole('button', { name: /Programa/ }).nth(1);
+    const name = (await second.textContent())!;
+    await ok(second);
+    await expect(page.getByRole('heading', { level: 1, name: /^Programa/ })).toBeVisible();
+    expect(await back(page)).toBe(true);
+    await expect(page.getByRole('heading', { level: 1, name: 'Podcasts' })).toBeVisible();
+    await expect.poll(() => page.evaluate(() => document.activeElement?.textContent)).toBe(name);
+    await context.close();
+  });
+
+  test('INV-TV-01 AC5: na primeira tela de Rádio, Biblioteca ou Buscar, "voltar" vai ao Início e só lá o app sai', async ({ browser }) => {
+    const { context, page } = await openTv(browser);
+    const title = (name: string) => page.getByRole('heading', { level: 1, name });
+    for (const tab of ['Rádio', 'Biblioteca', 'Buscar'] as const) {
+      await ok(nav(page, tab));
+      await expect(title(tab)).toBeVisible();
+      expect(await page.evaluate(backScript()), `${tab}: o APK não sai`).toBe(true);
+      await expect(title('Início')).toBeVisible();
+      expect(await page.evaluate(backScript()), 'no Início o app sai').toBe(false);
+    }
+    await context.close();
+  });
+
+  test('INV-TV-01 AC5: fora da TV, Esc na primeira tela de uma aba não muda de aba', async ({ page }) => {
+    await stubApi(page);
+    await page.goto('/');
+    await nav(page, 'Rádio').click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Rádio' })).toBeVisible();
+    expect(await back(page)).toBe(false);
+    await expect(page.getByRole('heading', { level: 1, name: 'Rádio' })).toBeVisible();
   });
 
   test('INV-TV-02: fora da TV, o toque não move o foco para dentro da folha', async ({ browser }) => {
