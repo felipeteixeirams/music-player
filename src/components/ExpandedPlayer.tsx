@@ -628,6 +628,7 @@ export const ExpandedPlayer: React.FC<ExpandedPlayerProps> = ({
               toggleExpanded(false);
             }}
             aria-label="Minimizar player expandido"
+            data-tv-back
             className="w-10 h-10 rounded-full material-ultrathin flex items-center justify-center text-label active:scale-90 transition-all"
           >
             <ChevronDown className="w-5 h-5" />

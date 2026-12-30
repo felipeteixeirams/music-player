@@ -36,6 +36,8 @@ const cases = [
   { name: 'sheet with no close button: the backdrop', html: sheet('a', button('Excluir')), closes: 'a', clicked: [] },
   { name: 'player "⋯" menu: its backdrop', html: `<div style="position:relative"><div id="a" data-close style="${LAYER};z-index:20"></div><div role="menu" data-of="a" style="position:absolute;width:100px;height:100px;z-index:30">${button('15 minutos')}</div></div>`, closes: 'a', clicked: [] },
   { name: 'dialog that cannot be closed: stay, click nothing', html: `<div><div role="dialog">${button('Excluir')}</div></div>`, clicked: [] },
+  { name: 'page that closes one level by itself: only the key, nothing clicked here', html: sheet('a', button('Cancelar')), declares: true, handles: true, clicked: [] },
+  { name: 'page that closes one level by itself, first screen: exit', html: '', declares: true, stays: false, clicked: [] },
   { name: 'hidden dialog does not count', html: `<div role="dialog" style="display:none">${button('Cancelar')}</div>`, stays: false, clicked: [] }
 ];
 
@@ -64,6 +66,7 @@ try {
       }));
       if (handles) window.addEventListener('keydown', (event) => event.key === 'GoBack' && event.preventDefault());
     }, test.handles ?? false);
+    if (test.declares) await page.evaluate(() => (document.documentElement.dataset.tvBack = 'page'));
     const before = await page.evaluate(() => [...document.querySelectorAll('[id]')].map((e) => e.id));
     const stays = await page.evaluate(script);
     const after = await page.evaluate(() => [...document.querySelectorAll('[id]')].map((e) => e.id));

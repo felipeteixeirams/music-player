@@ -103,6 +103,7 @@ def sources():
     check('AC3 banner exists', lambda: app().get(A + 'banner') == '@drawable/banner' and os.path.isfile(os.path.join(PROJECT, 'app/src/main/res/drawable/banner.xml')))
     check('AC3 touchscreen not required', lambda: features().get('android.hardware.touchscreen') == 'false')
     check('AC4 back asks the page; arrows and OK are not intercepted', lambda: 'onBackPressed' in java() and 'BACK_SCRIPT' in java() and not re.search(r'dispatchKeyEvent|onKeyDown|setOnKeyListener', java()))
+    check('TV-1 AC4: the WebView identifies itself as an Android TV', lambda: 'setUserAgentString(settings.getUserAgentString() + NavigationPolicy.USER_AGENT_SUFFIX)' in java() and 'USER_AGENT_SUFFIX = " AuraStreamTV (Android TV)"' in java())
     check('AC4 the WebView takes the focus', lambda: 'requestFocus()' in java())
     check('AC5 DOM storage on (the login is kept there)', lambda: 'setDomStorageEnabled(true)' in java())
     check('AC5 playback without a touch', lambda: 'setMediaPlaybackRequiresUserGesture(false)' in java())

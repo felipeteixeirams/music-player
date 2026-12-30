@@ -32,6 +32,8 @@ public class MainActivity extends Activity {
         // There is no touch on a TV: without this the player could never start
         settings.setMediaPlaybackRequiresUserGesture(false);
         settings.setUseWideViewPort(true);
+        // Makes the site turn on its light mode for TVs by itself
+        settings.setUserAgentString(settings.getUserAgentString() + NavigationPolicy.USER_AGENT_SUFFIX);
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
         settings.setAllowFileAccessFromFileURLs(false);

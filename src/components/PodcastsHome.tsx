@@ -211,7 +211,11 @@ export const PodcastsHome: React.FC<PodcastsHomeProps> = ({ onOpenShow }) => {
   };
 
   return (
-    <div className="px-4 pt-1 space-y-4" data-testid="podcasts-home">
+    <div
+      className="px-4 pt-1 space-y-4"
+      data-testid="podcasts-home"
+      data-tv-levels={JSON.stringify(selectedCategory ? [`podcasts:${selectedCategory.id}`] : [])}
+    >
       {/* Search Input Bar */}
       <form
         role="search"
@@ -297,6 +301,7 @@ export const PodcastsHome: React.FC<PodcastsHomeProps> = ({ onOpenShow }) => {
           <div className="flex items-center gap-2">
             <button
               onClick={() => setSelectedCategory(null)}
+              data-tv-back
               className="flex items-center gap-1.5 text-accent text-[15px] font-medium active:opacity-60 transition-opacity"
             >
               <ArrowLeft className="w-4 h-4" />

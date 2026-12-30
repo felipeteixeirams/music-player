@@ -59,7 +59,7 @@ import type { PodcastShowSummary } from './types/music';
 import { HistoricCdsRow } from './components/HistoricCdsRow';
 import { useHistoricMatches } from './hooks/useHistoricMatches';
 import { useTvMode } from './hooks/useTvMode';
-import { installRemoteNavigation } from './utils/tvRemote';
+import { installRemoteNavigation, isRemoteDevice } from './utils/tvRemote';
 
 /** How many tracks of each collection go into the mixed list on the home screen. */
 const MIX_TRACKS_PER_CATEGORY = 2;
@@ -419,6 +419,18 @@ const MusicAppContent: React.FC = () => {
     ? libraryTitle(libraryView, [...playlists, ...shared])
     : { home: 'Início', radio: 'Rádio', library: 'Biblioteca', search: 'Buscar' }[activeTab];
 
+  // The pages open over the tab, outermost first: the TV remote takes the focus into a new one and back (tvRemote.ts)
+  const libraryLevels: string[] = [];
+  for (let view = isLibraryTab ? libraryView : null; view; view = libraryParent(view)) libraryLevels.unshift(JSON.stringify(view));
+  const pageLevels = [
+    ...libraryLevels,
+    ...(activeCategory ? [`category:${activeCategory.id}`] : []),
+    ...artistStack.map((artist) => `artist:${artist.id}`),
+    ...(selectedAlbum ? [`album:${selectedAlbum.id}`] : []),
+    ...(podcastView ? ['podcasts', ...(podcastView.kind === 'show' ? [`show:${podcastView.show.id}`] : [])] : []),
+    ...(activeMix ? [`mix:${activeMix.id}`] : [])
+  ];
+
   const remoteBackRef = useRef<() => boolean>(() => false);
   remoteBackRef.current = () => {
     if (isSettingsOpen) {
@@ -455,6 +467,11 @@ const MusicAppContent: React.FC = () => {
     }
     if (isLibraryTab && libraryView) {
       leaveLibraryView();
+      return true;
+    }
+    // On a TV the search in progress is a level too: without this, "back" over its results would leave the app
+    if (isRemoteDevice() && isSearchTab && (searchActive || submittedSearch)) {
+      endSearch();
       return true;
     }
     return false;
@@ -560,7 +577,7 @@ const MusicAppContent: React.FC = () => {
           onClose={() => setIsCacheSettingsOpen(false)}
         />
 
-        <main className="flex-1 space-y-4 page-enter">
+        <main className="flex-1 space-y-4 page-enter" data-tv-levels={JSON.stringify(pageLevels)}>
           {activeMix ? (
             <MixScreen mix={activeMix} />
           ) : podcastView ? (

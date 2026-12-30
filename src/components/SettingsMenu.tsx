@@ -164,13 +164,14 @@ export const SettingsMenu: React.FC<SettingsMenuProps> = ({ isOpen, onClose, onO
       ref={screen}
       role="dialog"
       aria-label="Ajustes"
+      data-tv-levels={JSON.stringify(page ? [`settings:${page}`] : [])}
       className="fixed inset-0 z-50 overflow-y-auto bg-canvas animate-in fade-in"
       style={{ paddingTop: 'var(--safe-top)', paddingBottom: 'var(--safe-bottom)' }}
     >
       <div className="mx-auto max-w-xl space-y-6 px-4 pb-10 pt-3">
         <div className="space-y-1">
           {page && (
-            <button onClick={() => setPage(null)} aria-label="Voltar para Ajustes" className="-ml-1 flex items-center text-[15px] font-semibold text-accent">
+            <button onClick={() => setPage(null)} data-tv-back aria-label="Voltar para Ajustes" className="-ml-1 flex items-center text-[15px] font-semibold text-accent">
               <ChevronLeft className="h-5 w-5" aria-hidden="true" />
               Ajustes
             </button>
