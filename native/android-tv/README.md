@@ -68,7 +68,8 @@ Login com o código por e-mail, navegar pelas telas com as setas, tocar uma mús
 
 ## Como se comporta
 
-- Setas e OK vão direto à página. Com uma folha, um diálogo ou o menu "⋯" do player aberto, o "voltar" fecha o que está por cima (pelo botão de fechar ou cancelar, ou pelo fundo; nunca por outro botão) e não sai do app. Sem nada aberto, é entregue à página como a tecla `GoBack`; se a página não tiver o que fechar (primeira tela, tela de login, página que não carregou), o app fecha.
+- Setas e OK vão direto à página. O "voltar" chega a ela como a tecla `GoBack`: a página diz no `<html>` (`data-tv-back="page"`) que fecha um nível por vez, e o app então não clica em nada. Numa página que não diz isso (tela de login, site antigo), com uma folha, um diálogo ou o menu "⋯" aberto o app fecha o que está por cima (pelo botão de fechar ou cancelar, ou pelo fundo; nunca por outro botão). Se não houver o que fechar, o app fecha.
+- O identificador do navegador leva `AuraStreamTV (Android TV)` no fim, e o site liga o modo leve no automático.
 - Sem rede aparece a página de erro do Android: volte para sair e abra de novo.
 - Sem ponte nativa (`addJavascriptInterface`), sem acesso a arquivo ou conteúdo, sem backup, depuração do WebView desligada, só HTTPS. Permissão única: `INTERNET`.
 
