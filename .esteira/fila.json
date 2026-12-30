@@ -906,6 +906,21 @@
    "resultado": null,
    "frente": "TV",
    "validar": true
+  },
+  {
+   "id": "TV-3",
+   "titulo": "Na TV: música completa não começa, aviso cita iPhone e layout de tela grande",
+   "fase": "decisao",
+   "faseDesde": "2026-12-30T02:26",
+   "risco": "alto",
+   "arquivos": [
+    "src/context/AudioContext.tsx"
+   ],
+   "spec": null,
+   "dep": null,
+   "obs": "Foto de 2026-12-30: no app de TV, \"Peter Pan\" não começou e apareceu o TAP_NOTICE, que cita \"iPhone\". O WebView já libera tocar sem gesto; causa desconhecida (falta o Diagnóstico). Na mesma foto, mini player e aviso cobrem os cartões na base. Faltam as demais telas para a revisão de tela grande.",
+   "resultado": null,
+   "frente": "TV"
   }
  ]
 }
