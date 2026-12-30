@@ -34,3 +34,5 @@ Exceção esclarecida (usuário, 2026-12-30): ao voltar dos Avisos abertos pelo 
 - Tela longa sem itens para focar (Avisos, partes das Estatísticas): cima e baixo rolam a página até o fim, e só depois baixo vai ao mini player. Enquanto se lê, o item com o cursor pode sair da tela; a seta contrária o traz de volta e a esquerda vai ao menu.
 - O conteúdo que muda sem tecla nenhuma (o feed que chega, "Tocadas recentemente" entrando acima, o mini player): o item com o cursor é focado de novo se a fileira foi redesenhada, e trazido à tela se saiu dela.
 - Vindo de fora, cima e baixo pousam no cartão ou na linha da música, não num botão pequeno dentro dele; a partir de um desses botões, seguem a coluna.
+
+Exceção aceita (usuário, 2026-12-30): em tela longa sem itens selecionáveis, o cursor pode sair de vista durante a leitura e volta com a seta para cima (vale sobre o AC5).
