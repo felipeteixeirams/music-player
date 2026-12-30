@@ -361,11 +361,82 @@ export function focusCurrentMenuItem({ onlyIfIdle = false } = {}): void {
   currentMenuItem()?.focus({ preventScroll: true });
 }
 
-/** Scrolls the focused item of the content back into the free part of the screen (the mini player just came up). */
-export function revealCursor(): void {
-  const active = document.activeElement;
-  if (document.documentElement.dataset.cursor !== 'keys' || !(active instanceof HTMLElement) || !active.closest('main')) return;
-  active.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'auto' });
+export const isCursorInUse = (): boolean => document.documentElement.dataset.cursor === 'keys';
+
+/** Whole on screen and not under the bar fixed over the content. */
+function isShown(el: HTMLElement): boolean {
+  const rect = el.getBoundingClientRect();
+  const bar = el.closest(FIXED_BAR) ? undefined : document.querySelector(FIXED_BAR)?.getBoundingClientRect();
+  return (
+    rect.top >= -1 && rect.left >= -1 && rect.right <= window.innerWidth + 1 &&
+    rect.bottom <= (bar && bar.height > 0 ? bar.top : window.innerHeight) + 1
+  );
+}
+
+/**
+ * Keeps the cursor of the content (INV-TV-08) when the page changes under it, with no key pressed: a row drawn anew
+ * takes the focus to the body, and something coming in above (or the mini player below) takes the item off the screen.
+ * Another page is left to the levels, and a cursor the arrows scrolled away from stays where the reading is.
+ */
+function installCursorKeeper(): () => void {
+  let kept: { el: HTMLElement; page: string; key: string; section: string; index: number; shown: boolean } | null = null;
+
+  // No layout is read for these: they run at every move of the focus
+  const pageNow = () =>
+    `${document.querySelector(`${SIDE_MENU} [aria-current="page"]`)?.textContent}|${document.querySelector('main')?.getAttribute('data-tv-levels')}`;
+  // A song card has no name of its own (its text is the duration): the title beside it tells it apart
+  const keyOf = (el: HTMLElement) => (el.hasAttribute('aria-label') ? labelOf(el) : `${labelOf(el)}|${el.parentElement?.textContent}`);
+  const sectionOf = (el: HTMLElement) => el.closest('section[aria-label]')?.getAttribute('aria-label') ?? '';
+  const inSection = (main: ParentNode, section: string) =>
+    Array.from(main.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter((el) => sectionOf(el) === section);
+
+  const onFocus = (event: FocusEvent) => {
+    const el = event.target;
+    const main = el instanceof HTMLElement ? el.closest('main') : null;
+    if (!(el instanceof HTMLElement) || !main) {
+      kept = null;
+      return;
+    }
+    const section = sectionOf(el);
+    // Every focus by key is followed by a scroll to the item
+    kept = { el, page: pageNow(), key: keyOf(el), section, index: inSection(main, section).indexOf(el), shown: true };
+  };
+
+  const onScroll = () => {
+    if (kept && kept.el === document.activeElement) kept.shown = isShown(kept.el);
+  };
+
+  const onMutation = () => {
+    if (!kept || !isCursorInUse() || !sideMenu()) return;
+    const active = document.activeElement;
+    if (active === kept.el) {
+      if (kept.shown && !isShown(kept.el)) kept.el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'auto' });
+      return;
+    }
+    const main = document.querySelector('main');
+    if ((active && active !== document.body) || !main || pageNow() !== kept.page || openOverlays().length > 0) return;
+    const { el, key, section, index } = kept;
+    let again: HTMLElement | undefined = el.isConnected && isVisibleElement(el) ? el : undefined;
+    if (!again) {
+      const near = inSection(main, section).filter(isVisibleElement);
+      again =
+        near.find((item) => keyOf(item) === key) ??
+        near[Math.min(index, near.length - 1)] ??
+        focusableIn(main).find((item) => !isEditableElement(item));
+    }
+    // Nothing yet (a spinner): the next change tries again
+    if (again) focusElement(again);
+  };
+
+  document.addEventListener('focusin', onFocus);
+  window.addEventListener('scroll', onScroll, true);
+  const observer = new MutationObserver(onMutation);
+  observer.observe(document.body, { childList: true, subtree: true });
+  return () => {
+    document.removeEventListener('focusin', onFocus);
+    window.removeEventListener('scroll', onScroll, true);
+    observer.disconnect();
+  };
 }
 
 /** Where "right" from the menu goes: the last item of the content that had the cursor, or the first one on screen. */
@@ -413,21 +484,29 @@ function moveWithSideMenu(
     }
     return nearest(row);
   }
-  // The bar over the content is reached only when the content has nothing further
-  const target = nearest(content.filter((el) => !el.closest(FIXED_BAR))) ?? nearest(content);
+  // Scrolled past the item (reading what has nothing to focus): the arrow first brings it back
+  if (!bar && (direction === 'up' ? from.bottom <= 0 : from.top >= window.innerHeight)) return undefined;
+  // The bar over the content is reached only when the content has nothing further, to focus or to read
+  const target =
+    nearest(content.filter((el) => !el.closest(FIXED_BAR))) ??
+    (!bar && current.closest('main, header') && scrollLeft(direction) >= 1 ? undefined : nearest(content));
   // Coming from outside, the song itself (card or row), not a small button inside it; from such a button, its column
   const outer = target?.parentElement?.closest<HTMLElement>('[role="button"]');
   return outer && content.includes(outer) && !current.parentElement?.closest('[role="button"]') ? outer : target;
 }
 
-/** Nothing further up or down: scrolls what is left of the page without taking the cursor off the screen. */
+/** How much of the page is still to be seen that way. */
+const scrollLeft = (direction: SpatialDirection): number =>
+  direction === 'up' ? window.scrollY : document.documentElement.scrollHeight - window.innerHeight - window.scrollY;
+
+/**
+ * Nothing further up or down to focus: scrolls the page so it can be read to its end. The item with the cursor may
+ * leave the screen; the arrows bring it back, and "left" goes to the menu.
+ */
 function scrollAround(current: HTMLElement, direction: SpatialDirection): void {
   if ((direction !== 'up' && direction !== 'down') || !current.closest('main, header')) return;
-  const rect = current.getBoundingClientRect();
-  const margin = parseFloat(window.getComputedStyle(current).scrollMarginBottom) || 0;
-  const room = direction === 'down' ? rect.top : window.innerHeight - margin - rect.bottom;
-  const step = Math.min(120, Math.max(0, room));
-  window.scrollBy({ top: direction === 'down' ? step : -step });
+  const step = Math.min(120, Math.max(0, scrollLeft(direction)));
+  window.scrollBy({ top: direction === 'down' ? step : -step, behavior: 'auto' });
 }
 
 export interface RemoteNavigationHandlers {
@@ -555,7 +634,9 @@ export function installRemoteNavigation(handlers: RemoteNavigationHandlers): () 
   window.addEventListener('keydown', onKeyDown);
   const tv = isRemoteDevice();
   if (tv) setCursorKeys(true);
+  // After the levels, which place the cursor of a page that opens or closes
   const removeLevelFocus = tv ? installLevelFocus() : undefined;
+  const removeCursorKeeper = installCursorKeeper();
   // Tells the Android shell that the page handles "back" on its own, one level at a time (NavigationPolicy.BACK_SCRIPT)
   if (tv) document.documentElement.dataset.tvBack = 'page';
   return () => {
@@ -564,6 +645,7 @@ export function installRemoteNavigation(handlers: RemoteNavigationHandlers): () 
     document.removeEventListener('focusin', onFocusIn);
     window.removeEventListener('keydown', onKeyDown);
     removeLevelFocus?.();
+    removeCursorKeeper();
     setCursorKeys(false);
     delete document.documentElement.dataset.tvBack;
   };

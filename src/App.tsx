@@ -59,7 +59,7 @@ import type { PodcastShowSummary } from './types/music';
 import { HistoricCdsRow } from './components/HistoricCdsRow';
 import { useHistoricMatches } from './hooks/useHistoricMatches';
 import { useTvMode } from './hooks/useTvMode';
-import { focusCurrentMenuItem, installRemoteNavigation, isRemoteDevice, revealCursor } from './utils/tvRemote';
+import { focusCurrentMenuItem, installRemoteNavigation, isCursorInUse, isRemoteDevice } from './utils/tvRemote';
 
 /** How many tracks of each collection go into the mixed list on the home screen. */
 const MIX_TRACKS_PER_CATEGORY = 2;
@@ -399,9 +399,13 @@ const MusicAppContent: React.FC = () => {
     setNoticesFromHome(true);
   };
   const backToHome = noticesFromHome && libraryView?.kind === 'notifications';
+  const cursorFollowsBack = useRef(false);
   const leaveLibraryView = () => {
-    if (backToHome) handleSelectTab('home');
-    else if (libraryView) setLibraryView(libraryParent(libraryView));
+    if (backToHome) {
+      // The bell is not where the cursor returns to: it goes to "Início" of the menu (INV-TV-09)
+      cursorFollowsBack.current = isCursorInUse();
+      handleSelectTab('home');
+    } else if (libraryView) setLibraryView(libraryParent(libraryView));
   };
   const screenTitle = activeMix
     ? activeMix.title
@@ -433,7 +437,6 @@ const MusicAppContent: React.FC = () => {
     ...(activeMix ? [`mix:${activeMix.id}`] : [])
   ];
 
-  const cursorFollowsBack = useRef(false);
   const remoteBackRef = useRef<() => boolean>(() => false);
   remoteBackRef.current = () => {
     if (isSettingsOpen) {
@@ -492,12 +495,6 @@ const MusicAppContent: React.FC = () => {
     cursorFollowsBack.current = false;
     focusCurrentMenuItem();
   }, [activeTab]);
-
-  // The mini player coming up must not cover the item with the cursor (INV-TV-08)
-  const hasMiniPlayer = Boolean(currentTrack);
-  useEffect(() => {
-    if (hasMiniPlayer) revealCursor();
-  }, [hasMiniPlayer]);
 
   const mediaControlRef = useRef({ togglePlayPause, playNext, playPrevious });
   mediaControlRef.current = { togglePlayPause, playNext, playPrevious };

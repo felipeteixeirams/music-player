@@ -636,4 +636,104 @@ test.describe('TV-6: cursor do controle no menu lateral e nas músicas', () => {
     await page.locator('header').click();
     await expect.poll(async () => look(item(page, 'Início'))).toEqual({ bg: ACCENT, color: 'rgb(255, 255, 255)' });
   });
+
+  /** 20 notices: a screen taller than the window with nothing to focus below the way back. */
+  const NOTICES = Array.from({ length: 20 }, (_, i) => ({
+    id: `n${i}`,
+    kind: 'invite',
+    payload: { from: `Pessoa ${i + 1}`, playlist: 'Da sala' },
+    created_at: new Date(Date.UTC(2026, 11, 20, 12, 0, 20 - i)).toISOString(),
+    read_at: null
+  }));
+
+  /** `tv`: the TV box; otherwise a computer of the same size, with its keyboard. */
+  async function openWith(browser: Browser, tv: boolean, options: Parameters<typeof stubApi>[1] = {}) {
+    const context = await browser.newContext({ viewport: { width: 960, height: 540 }, ...(tv ? { userAgent: `${WEBVIEW_UA}${shellSuffix()}` } : {}) });
+    const page = await context.newPage();
+    await stubApi(page, options);
+    await page.goto('/');
+    await expect(page.locator('section[aria-label="Top Hits"]')).toBeVisible();
+    return { context, page };
+  }
+
+  for (const [where, tv] of [['na TV', true], ['no computador, com teclado', false]] as const) {
+    for (const music of [false, true]) {
+      test(`INV-TV-08 TV-6 AC5: ${where}, uma tela longa sem itens se lê até o fim com as setas${music ? ', com música tocando' : ''}`, async ({ browser }) => {
+        const { context, page } = await openWith(browser, tv, { notices: NOTICES });
+        if (music) await ok(page.locator('section[aria-label="Top Hits"] [role=button]').first());
+        await ok(item(page, 'Biblioteca'));
+        await ok(page.locator('main').getByRole('button', { name: /^Avisos/ }));
+        const rows = page.getByRole('list', { name: 'Avisos' }).getByRole('listitem');
+        await expect(rows).toHaveCount(20);
+        await item(page, 'Biblioteca').focus();
+        await press(page, 'ArrowRight');
+        const wayBack = page.locator('header').getByRole('button', { name: 'Biblioteca' });
+        await expect(wayBack).toBeFocused();
+
+        await press(page, 'ArrowDown', 25);
+        await expect(rows.last()).toBeInViewport({ ratio: 1 });
+
+        // The cursor comes back: up scrolls until it is on screen again, and left goes to the menu from anywhere
+        await press(page, 'ArrowUp', 25);
+        await expect(wayBack).toBeInViewport({ ratio: 1 });
+        await press(page, 'ArrowDown', 6);
+        await press(page, 'ArrowLeft');
+        await expect(item(page, 'Biblioteca')).toBeFocused();
+        await context.close();
+      });
+    }
+  }
+
+  test('INV-TV-08 TV-6 AC5: o feed que chega depois recria os cartões e o cursor continua no conteúdo', async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width: 960, height: 540 }, userAgent: `${WEBVIEW_UA}${shellSuffix()}` });
+    const page = await context.newPage();
+    await stubApi(page);
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route((url) => url.pathname === '/api/feed', async (route) => {
+      await held;
+      await route.fallback();
+    });
+    await page.goto('/');
+    await expect(item(page, 'Início')).toBeFocused();
+    await press(page, 'ArrowRight');
+    const card = page.getByTestId('home-create-ai');
+    await expect(card).toBeFocused();
+    const row = await card.evaluate((el) => (el.parentElement!.dataset.old = 'yes'));
+    expect(row).toBe('yes');
+    release();
+    await expect(page.locator('section[aria-label="Top Hits"]')).toBeVisible();
+    await expect(page.locator('[data-old]'), 'a fileira foi recriada').toHaveCount(0);
+    await expect(async () => cursorShown(page, 'depois do feed')).toPass({ timeout: 3000 });
+    await expect(card).toBeFocused();
+    await context.close();
+  });
+
+  test('INV-TV-08 TV-6 AC5: "Tocadas recentemente" entrando acima não esconde o cartão com o cursor', async ({ browser }) => {
+    const { context, page } = await openWith(browser, true, { shortTracks: true });
+    const first = page.locator('section[aria-label="Top Hits"] [role=button]').first();
+    await item(page, 'Início').focus();
+    await press(page, 'ArrowRight');
+    await ok(first);
+    await expect(page.locator('section[aria-label="Tocadas recentemente"]')).toBeVisible({ timeout: 15000 });
+    await expect(first).toBeFocused();
+    await expect(async () => cursorShown(page, 'com as tocadas recentemente')).toPass({ timeout: 3000 });
+    await context.close();
+  });
+
+  test('INV-TV-09 TV-6 AC6: dos Avisos abertos pelo sino, voltar leva o cursor ao "Início" do menu, não ao sino', async ({ browser }) => {
+    const { context, page } = await openWith(browser, true, { notices: NOTICES.slice(0, 1) });
+    const bell = page.getByRole('button', { name: /^Avisos, \d+ novos?$/ });
+    for (const way of ['controle', 'botão da tela'] as const) {
+      // Read notices leave no bell: a new load brings them back unread
+      if (way !== 'controle') await page.reload();
+      await ok(bell);
+      await expect(page.getByRole('heading', { level: 1, name: 'Avisos' })).toBeVisible();
+      if (way === 'controle') expect(await back(page)).toBe(true);
+      else await ok(page.locator('header').getByRole('button', { name: 'Início' }));
+      await expect(page.getByRole('heading', { level: 1, name: 'Início' })).toBeVisible();
+      await expect(item(page, 'Início'), way).toBeFocused();
+    }
+    await context.close();
+  });
 });
