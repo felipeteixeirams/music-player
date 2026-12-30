@@ -1,6 +1,6 @@
 # Aplicativo de teste para Android TV (TVAPP-1)
 
-Status: **decidido em 2026-12-30, não implementado.**
+Status: **implementado em 2026-12-30 ([projeto](../../../native/android-tv/README.md)); APK a compilar no CI e a testar na TV.**
 
 Do master [Design system](../../masters/design-system.md).
 
