@@ -2,9 +2,32 @@
 
 Casco mínimo: uma tela (`WebView` em tela cheia) com o site de produção, `https://music-player-two-gold.vercel.app`. Serve para saber se, fora do navegador da TV, as setas do controle chegam à página. Não é uma versão para loja. Requisitos em [android-tv-shell.spec.md](../../docs/specs/current/android-tv-shell.spec.md).
 
-Projeto isolado: não entra no `npm ci` nem no `tsc` da raiz, e o app web não o importa. Pode ser apagado inteiro (junto com `.github/workflows/android-tv.yml`).
+Projeto isolado: não entra no `npm ci` nem no `tsc` da raiz, e o app web não o importa. Pode ser apagado inteiro (junto com `.github/workflows/android-tv.yml`, o redirecionamento `/tv.apk` do `vercel.json` e o release `tv-teste`).
 
-## Baixar o APK
+## Instalar por link, direto na TV (app Downloader)
+
+| Endereço | Quando vale |
+| --- | --- |
+| `https://music-player-two-gold.vercel.app/tv.apk` | só depois de o trabalho estar integrado na `main` e a Vercel publicar (redireciona para o de baixo) |
+| `https://github.com/felipeteixeirams/music-player/releases/download/tv-teste/tv.apk` | depois da primeira publicação do workflow, inclusive antes de integrar na `main` |
+
+Nenhum dos dois pede login no GitHub. O link é público; o app continua exigindo o login por convite, e o APK não contém segredo.
+
+Os passos abaixo **não foram testados** (nem na Semp TCL, nem o Downloader com esse redirecionamento): são hipótese.
+
+1. Na TV, abra a Play Store e instale o **Downloader** (da AFTVnews).
+2. Permita instalar apps por ele: Configurações > Apps > Segurança e restrições > Fontes desconhecidas > Downloader (os nomes dos menus variam).
+3. Se o AuraStream TV já estiver instalado, desinstale-o (ver [Atualizar](#atualizar)).
+4. Abra o Downloader, digite o endereço da tabela e confirme. Ao terminar o download, escolha **Instalar**.
+5. Depois de instalar, apague o arquivo baixado pelo próprio Downloader.
+
+### Qual versão está no link
+
+Na página [Releases](https://github.com/felipeteixeirams/music-player/releases/tag/tv-teste), o release **Android TV (teste)** (marcado como *pre-release*) diz no título e no texto o commit, o branch e a execução que geraram o `tv.apk`. Confira antes de instalar. A tag `tv-teste` é fixa e não se move: vale o commit escrito no texto.
+
+Só publicam a `main` e o branch `feat/TVAPP-1` (enquanto não é integrado), por `push` que mude `native/android-tv/` ou o workflow, ou pelo botão **Run workflow**. Um `pull_request` nunca publica. Cada publicação substitui o arquivo anterior.
+
+## Baixar o APK pelo Actions
 
 1. No GitHub, abra o repositório, aba **Actions**, workflow **Android TV (APK de teste)**.
 2. Abra uma execução verde disparada por `push` ou `workflow_dispatch` (o evento aparece na lista) em um branch **deste repositório**, e confira que o commit mostrado é o que você espera instalar. Não instale APK de execução de `pull_request`: o código pode ser de outra pessoa (um PR de fork nem publica o APK). A execução roda sozinha quando algo em `native/android-tv/` muda; o botão **Run workflow** só aparece depois que o workflow estiver na `main`.

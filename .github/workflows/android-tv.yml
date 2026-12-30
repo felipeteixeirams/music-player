@@ -1,6 +1,7 @@
 name: Android TV (APK de teste)
 
-# Builds the test APK of native/android-tv. It is not a required check and uses no secret.
+# Builds the test APK of native/android-tv and, from main or feat/TVAPP-1, publishes it as the asset tv.apk of the
+# prerelease tv-teste (/tv.apk in vercel.json redirects there). It is not a required check and uses no secret.
 on:
   workflow_dispatch:
   push:
@@ -17,7 +18,7 @@ permissions:
 
 concurrency:
   group: android-tv-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   apk:
@@ -56,3 +57,39 @@ jobs:
           path: native/android-tv/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
+
+  # The only job with write access. It gets no checkout and runs no code of the repository: it downloads the APK built
+  # above and hands it to gh. Only main and feat/TVAPP-1 (until it is merged) replace the APK the TV installs.
+  publish:
+    name: Publica o APK no release de teste
+    needs: apk
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feat/TVAPP-1')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    concurrency:
+      group: android-tv-release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: aurastream-tv-apk
+
+      - name: Publish tv.apk
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          mv app-debug.apk tv.apk
+          title="Android TV (teste) ${GITHUB_SHA:0:7} de $GITHUB_REF_NAME"
+          notes="APK de teste do AuraStream para Android TV. Commit $GITHUB_SHA do branch $GITHUB_REF_NAME (vale este commit, não o da tag).
+          Execução: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID
+          Assinado com chave de depuração nova: desinstale a versão anterior antes."
+          if gh release view tv-teste > /dev/null 2>&1; then
+            gh release upload tv-teste tv.apk --clobber
+            gh release edit tv-teste --prerelease --title "$title" --notes "$notes"
+          else
+            gh release create tv-teste tv.apk --prerelease --latest=false --target "$GITHUB_SHA" --title "$title" --notes "$notes"
+          fi

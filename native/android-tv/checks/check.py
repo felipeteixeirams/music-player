@@ -56,6 +56,20 @@ def tracked():
     return out.stdout.split()
 
 
+APK_URL = 'https://github.com/felipeteixeirams/music-player/releases/download/tv-teste/tv.apk'
+PUBLISH_IF = "(github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feat/TVAPP-1')"
+
+
+def job(name):
+    """The text of one job of the workflow, up to the next job."""
+    return re.search(rf'^  {name}:\n(.*?)(?=^  \S|\Z)', workflow().split('\njobs:\n', 1)[1], re.M | re.S).group(1)
+
+
+def run_scripts(text):
+    """The shell of every `run:` step, block or one line."""
+    return re.findall(r'^ +(?:- )?run: \|\n((?:(?: {10}.*)?\n)+)', text, re.M) + re.findall(r'^ +(?:- )?run: (?!\|)(.*)$', text, re.M)
+
+
 def features():
     return {f.get(A + 'name'): f.get(A + 'required') for f in manifest().findall('uses-feature')}
 
@@ -74,7 +88,14 @@ def sources():
     check('AC1 full-screen WebView of the production site', lambda: 'new WebView(' in java() and 'loadUrl(NavigationPolicy.START_URL)' in java() and 'Fullscreen' in read(PROJECT, 'app/src/main/res/values/styles.xml'))
     check('AC1 no library dependency', lambda: 'dependencies' not in read(PROJECT, 'app/build.gradle'))
     check('AC2 workflow: dispatch, push and pull request filtered by path', lambda: all(s in workflow() for s in ['workflow_dispatch:', 'push:', 'pull_request:', "'native/android-tv/**'"]))
-    check('AC2 workflow: only contents: read', lambda: re.search(r'^permissions:\n  contents: read\n(?! )', workflow(), re.M) and workflow().count('permissions:') == 1 and 'secrets.' not in workflow())
+    check('AC2 workflow: contents: read by default, no secret', lambda: re.search(r'^permissions:\n  contents: read\n(?! )', workflow(), re.M) and 'permissions:' not in job('apk') and 'secrets.' not in workflow())
+    check('AC7 only the publish job writes: two permission blocks, one write', lambda: workflow().count('permissions:') == 2 and re.findall(r'^ *([\w-]+): write\b', workflow(), re.M) == ['contents'] and '    permissions:\n      contents: write\n' in job('publish') and 'write-all' not in workflow())
+    check('AC7 publishes only on push or manual run of main or feat/TVAPP-1, after the build', lambda: f'    if: {PUBLISH_IF}\n' in job('publish') and job('publish').count(' if:') == 1 and '    needs: apk\n' in job('publish'))
+    check('AC7 publish job runs no repository code: only the artifact download', lambda: 'checkout' not in job('publish') and re.findall(r'uses: (\S+)', job('publish')) == ['actions/download-artifact@v4'] and not re.search(r'\b(bash|sh|python3?|node|npm|gradle)\b|\./', ''.join(run_scripts(job('publish')))))
+    check('AC7 no expression is interpolated into a shell script', lambda: run_scripts(job('publish')) and not any('${{' in r for r in run_scripts(workflow())))
+    check('AC7 asset tv.apk of the prerelease tv-teste, commit in the text', lambda: all(s in job('publish') for s in ['tv-teste', 'tv.apk', '--prerelease', '--clobber', '$GITHUB_SHA', 'GH_TOKEN: ${{ github.token }}']))
+    check('AC7 /tv.apk redirects (temporary) to the release asset, no binary in public/', lambda: {'source': '/tv.apk', 'destination': APK_URL, 'permanent': False} in json.loads(read(ROOT, 'vercel.json'))['redirects'] and not os.path.exists(os.path.join(ROOT, 'public/tv.apk')))
+    check('AC7 README: Downloader, short and direct addresses', lambda: all(s in read(PROJECT, 'README.md') for s in ['Downloader', '/tv.apk', APK_URL, 'main']))
     check('AC2 workflow: fixed Gradle version, debug APK uploaded', lambda: re.search(r"gradle-version: '\d+\.\d+(\.\d+)?'", workflow()) and 'assembleDebug' in workflow() and 'actions/upload-artifact@v4' in workflow())
     check('AC2 no binary, wrapper or keystore in the project', lambda: not any(re.search(r'\.(jar|aar|apk|aab|keystore|jks|p12|pem|png|jpe?g|webp|class|dex)$|gradlew', p) for p in tracked()))
     check('AC2 README tells how to download and install', lambda: all(s in read(PROJECT, 'README.md') for s in ['Artifacts', 'adb install']))
