@@ -429,3 +429,68 @@ test.describe('TV-1: controle remoto no app de TV', () => {
     await context.close();
   });
 });
+
+test.describe('TV-4: a página avisa o app de TV quando o app está pintado', () => {
+  const mark = (page: Page) => page.locator('html').getAttribute('data-app-paint');
+
+  /** Records what is on screen at the moment the page says it is painted. */
+  const watchMark = (page: Page) =>
+    page.addInitScript(() => {
+      new MutationObserver((_, observer) => {
+        if (document.documentElement?.dataset.appPaint !== 'painted') return;
+        observer.disconnect();
+        Object.assign(window, {
+          atPaint: { splash: Boolean(document.getElementById('splash')), text: document.getElementById('root')?.textContent ?? '' }
+        });
+      }).observe(document, { attributes: true, subtree: true, childList: true });
+    });
+  const atPaint = (page: Page) => page.evaluate(() => (window as unknown as { atPaint: { splash: boolean; text: string } }).atPaint);
+
+  test('INV-TV-05 TV-4 AC1: a marca fica "pending" até o app estar na tela, já sem a abertura da página', async ({ page }) => {
+    await stubApi(page);
+    await watchMark(page);
+    await page.route(/\/assets\/.*\.js$/, async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      await route.continue();
+    });
+    const loaded = page.goto('/', { waitUntil: 'commit' });
+    await expect(page.locator('#splash')).toBeVisible();
+    expect(await mark(page)).toBe('pending');
+    await loaded;
+    await expect.poll(() => mark(page)).toBe('painted');
+    const seen = await atPaint(page);
+    expect(seen.splash).toBe(false);
+    expect(seen.text).toContain('Início');
+  });
+
+  test('INV-TV-05 TV-4 AC1: a tela de login também conta como pintada', async ({ page }) => {
+    await stubApi(page, { signedIn: false });
+    await watchMark(page);
+    await page.goto('/');
+    await expect.poll(() => mark(page)).toBe('painted');
+    const seen = await atPaint(page);
+    expect(seen.splash).toBe(false);
+    expect(seen.text).not.toBe('');
+  });
+
+  test('INV-TV-05 TV-4 AC1: a tela de erro da página também conta como pintada', async ({ page }) => {
+    await stubApi(page);
+    // The home reads the time of day while drawing: failing there puts the ErrorBoundary on screen
+    await page.addInitScript(() => {
+      Date.prototype.getHours = () => {
+        throw new Error('quebra de teste');
+      };
+    });
+    await page.goto('/');
+    await expect(page.getByRole('heading', { name: 'Algo deu errado' })).toBeVisible();
+    await expect.poll(() => mark(page)).toBe('painted');
+  });
+
+  test('INV-TV-05 TV-4 AC2: sem o JavaScript do app a marca fica "pending"', async ({ page }) => {
+    await stubApi(page);
+    await page.route(/\/assets\/.*\.js$/, (route) => route.abort());
+    await page.goto('/');
+    await page.waitForTimeout(2000);
+    expect(await mark(page)).toBe('pending');
+  });
+});

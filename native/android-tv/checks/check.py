@@ -173,6 +173,9 @@ def sources():
     check('TV-2 AC3 time limit armed on each load and disarmed outside the opening', lambda: 'postDelayed(timeout, LoadState.TIMEOUT_MS)' in method('load') and 'removeCallbacks(timeout)' in method('render') and 'removeCallbacks(timeout)' in method('onDestroy'))
     check('TV-2 AC3 message and a try again button that OK presses', lambda: view('retry').tag == 'Button' and view('retry').get(A + 'text') == '@string/retry' and any(e.get(A + 'text') == '@string/load_error' for e in view('error').iter()) and 'retry.setOnClickListener' in java())
     check('TV-2 AC3 back leaves the app when the site is not on screen', lambda: re.search(r'if \(state\.backLeaves\(\)\) \{\s*finish\(\);\s*return;', method('onBackPressed')))
+    check('TV-4 AC1 the site starts with the mark pending and sets it painted', lambda: re.search(r'<html[^>]* data-app-paint="pending"', read(ROOT, 'index.html')) and "dataset.appPaint = 'painted'" in read(ROOT, 'src/main.tsx'))
+    check('TV-4 AC1 the shell asks the page with the constant script, after the first drawing', lambda: 'evaluateJavascript(LoadState.PAINT_SCRIPT' in java() and 'handler.post(probe)' in method('onPageCommitVisible'))
+    check('TV-4 AC2 the asking stops with the opening and with the app', lambda: all('removeCallbacks(probe)' in method(m) for m in ['render', 'onDestroy']))
     check('TV-2 every resource used exists and every XML parses', resources_resolve)
 
 

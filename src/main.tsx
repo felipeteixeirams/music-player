@@ -17,6 +17,21 @@ installErrorReporter();
 // The cache limit chosen in Settings reaches the service worker on every start (INV-PERF-05)
 sendCacheLimitToWorker();
 
+// The TV app keeps its own opening until the app is on screen (TV-4): it reads data-app-paint, "pending" in index.html.
+// Painted means the page's opening is gone and something is drawn in #root: the app, the login or the error screen (the
+// wait for the session is an empty box).
+function markWhenPainted() {
+  const observer = new MutationObserver(() => {
+    if (document.getElementById('splash') || !document.querySelector('#root > * > *')) return;
+    observer.disconnect();
+    requestAnimationFrame(() => {
+      document.documentElement.dataset.appPaint = 'painted';
+    });
+  });
+  observer.observe(document.body, { childList: true, subtree: true });
+}
+markWhenPainted();
+
 createRoot(document.getElementById('root')!).render(
   <ErrorBoundary>
     <App />
