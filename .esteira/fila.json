@@ -863,6 +863,29 @@
    "frente": "TV",
    "validar": true,
    "validacao": "pendente"
+  },
+  {
+   "id": "TV-1",
+   "titulo": "Voltar um nível e foco nos menus pelo controle; modo leve na TV",
+   "fase": "pronto",
+   "faseDesde": "2026-12-30T02:21",
+   "risco": "normal",
+   "arquivos": [
+    "src/App.tsx",
+    "src/utils/tvRemote.ts",
+    "src/components",
+    "native/android-tv",
+    "tests/e2e/tv-responsive.spec.ts",
+    "docs/masters/design-system.md",
+    "docs/README.md",
+    "docs/specs/current/tv-remote-navigation.spec.md"
+   ],
+   "spec": "docs/specs/current/tv-remote-navigation.spec.md",
+   "dep": null,
+   "obs": "",
+   "resultado": null,
+   "frente": "TV",
+   "validar": true
   }
  ]
 }
