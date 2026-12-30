@@ -21,3 +21,5 @@ Valem onde há menu lateral e o uso é por controle remoto ou teclado. No toque 
 - **AC3** Cima e baixo no menu SHALL mover o cursor de item em item (até Ajustes), sem trocar de tela e sem rolar o conteúdo. OK SHALL abrir a tela.
 - **AC4** Direita SHALL levar ao conteúdo; esquerda, a partir da primeira coluna, SHALL voltar ao item da tela atual (não ao mais próximo).
 - **AC5** No conteúdo o cursor SHALL ser a borda e SHALL estar sempre visível, na tela e não encoberto pelo mini player.
+
+- **AC6** WHEN "voltar" levar ao Início (ou a outra tela) THEN o cursor SHALL acompanhar: no item do menu da tela mostrada. Visto na TV em 2026-12-30: a tela voltou ao Início e o cursor ficou em "Buscar".
