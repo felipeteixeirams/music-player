@@ -1,6 +1,6 @@
 # Aplicativo de teste para Android TV (TVAPP-1)
 
-Status: **implementado em 2026-12-30 ([projeto](../../../native/android-tv/README.md)); APK a compilar no CI e a testar na TV.**
+Status: **implementado em 2026-12-30 ([projeto](../../../native/android-tv/README.md)); APK a compilar no CI, publicar no release e testar na TV.**
 
 Do master [Design system](../../masters/design-system.md).
 
@@ -30,3 +30,5 @@ Login, navegação pelas telas, tocar uma música completa, voltar. Fora deste c
 - **AC7** O APK SHALL ser baixável em um endereço curto do próprio site (`/tv.apk`), sem login no GitHub, para instalar na TV com o app Downloader; o README SHALL dar o passo a passo. O link é público (o login por convite continua exigido dentro do app) e o APK SHALL NOT conter segredo. Só vale depois de integrado na `main` e publicado.
 
 Publicação (usuário, 2026-12-30): o workflow publica o APK num GitHub Release de teste e `/tv.apk` redireciona para ele (`vercel.json`), sem binário no repositório; substitui o `public/tv.apk`. O job de publicação usa `contents: write` só em push ou disparo manual, com nova revisão de segurança. Integrar na `main` depende de pedido do usuário.
+
+Como ficou (2026-12-30, a conferir no GitHub, na Vercel e na TV): tag fixa `tv-teste`, prerelease, asset `tv.apk`. Publicam só `main` e `feat/TVAPP-1`, por `push` ou disparo manual: o branch do cartão entra para o endereço direto do release valer antes de integrar (o botão de disparo manual só existe com o workflow na `main`), e outro branch não troca, sem que se veja, o APK que a pessoa instala. O título e o texto do release dizem commit, branch e execução. Depois do merge e da exclusão do branch, `feat/TVAPP-1` pode sair da condição. A condição não é barreira contra quem tem permissão de push: essa pessoa pode editar o workflow no próprio branch.

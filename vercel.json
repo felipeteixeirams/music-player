@@ -7,6 +7,13 @@
       "maxDuration": 20
     }
   },
+  "redirects": [
+    {
+      "source": "/tv.apk",
+      "destination": "https://github.com/felipeteixeirams/music-player/releases/download/tv-teste/tv.apk",
+      "permanent": false
+    }
+  ],
   "headers": [
     {
       "source": "/assets/(.*)",
