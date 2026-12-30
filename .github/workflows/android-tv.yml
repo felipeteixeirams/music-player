@@ -1,0 +1,54 @@
+name: Android TV (APK de teste)
+
+# Builds the test APK of native/android-tv. It is not a required check and uses no secret.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'native/android-tv/**'
+      - '.github/workflows/android-tv.yml'
+  pull_request:
+    paths:
+      - 'native/android-tv/**'
+      - '.github/workflows/android-tv.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-tv-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    name: APK de teste
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      # No wrapper jar in the repository: the Gradle version is fixed here (the Android SDK comes with the runner)
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Checks and unit tests
+        run: bash native/android-tv/checks/run.sh
+
+      - name: Build
+        run: gradle -p native/android-tv --no-daemon :app:assembleDebug
+
+      - name: Check the built APK
+        run: python3 -I native/android-tv/checks/check.py --apk native/android-tv/app/build/outputs/apk/debug/app-debug.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aurastream-tv-apk
+          path: native/android-tv/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30

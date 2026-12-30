@@ -1,0 +1,29 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'app.aurastream.tv'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'app.aurastream.tv'
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName '0.1-teste'
+    }
+
+    buildTypes {
+        // Test APK signed with the debug key of the machine that builds it (no keystore in the repository).
+        // debuggable false keeps the WebView closed to remote inspection.
+        debug {
+            debuggable false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

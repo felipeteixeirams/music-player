@@ -1,0 +1,69 @@
+# AuraStream para Android TV: aplicativo de teste (TVAPP-1)
+
+Casco mínimo: uma tela (`WebView` em tela cheia) com o site de produção, `https://music-player-two-gold.vercel.app`. Serve para saber se, fora do navegador da TV, as setas do controle chegam à página. Não é uma versão para loja. Requisitos em [android-tv-shell.spec.md](../../docs/specs/current/android-tv-shell.spec.md).
+
+Projeto isolado: não entra no `npm ci` nem no `tsc` da raiz, e o app web não o importa. Pode ser apagado inteiro (junto com `.github/workflows/android-tv.yml`).
+
+## Baixar o APK
+
+1. No GitHub, abra o repositório, aba **Actions**, workflow **Android TV (APK de teste)**.
+2. Abra a execução verde mais recente. Ela roda sozinha quando algo em `native/android-tv/` muda; o botão **Run workflow** só aparece depois que o workflow estiver na `main`.
+3. Em **Artifacts**, baixe `aurastream-tv-apk` (é preciso estar logado no GitHub; o arquivo fica 30 dias). Descompacte: sai `app-debug.apk`.
+
+## Instalar na TV
+
+Os nomes dos menus variam com o fabricante e a versão do Android; os passos abaixo são os usuais do Android/Google TV e **não foram conferidos na Semp TCL**.
+
+### Com um computador na mesma rede (adb)
+
+1. Na TV: Configurações > Sistema > Sobre; aperte OK sete vezes em **Versão do SO** (ou **Build**) até aparecer "Você agora é um desenvolvedor".
+2. Em Configurações > Sistema > Opções do desenvolvedor, ligue **Depuração USB** (em algumas TVs, **Depuração de rede** ou **Depuração sem fio**). Anote o IP da TV em Configurações > Rede.
+3. No computador, com o [Platform Tools](https://developer.android.com/tools/releases/platform-tools) instalado:
+
+```bash
+adb connect IP_DA_TV:5555     # aceite o pedido que aparece na TV
+adb install app-debug.apk     # termina com "Success"
+```
+
+Se a TV só oferecer **Depuração sem fio**, use antes `adb pair` com o código que ela mostra, e o IP e a porta da própria tela.
+
+4. Ao terminar, desligue a depuração.
+
+### Sem computador (pendrive)
+
+Copie o APK para um pendrive, abra-o na TV com um gerenciador de arquivos e permita a instalação de "fontes desconhecidas" para esse gerenciador. A TV pode não trazer um gerenciador (hipótese: nesse caso, instale um pela Play Store).
+
+O app aparece na tela inicial (ou em "Seus apps") como **AuraStream TV (teste)**.
+
+### Atualizar
+
+Cada execução do workflow assina o APK com uma chave de depuração nova (não há keystore no repositório). Por isso uma versão nova não instala por cima: rode `adb uninstall app.aurastream.tv` antes, e **o login se perde**. Mudanças no site não pedem APK novo.
+
+## O que testar
+
+Login com o código por e-mail, navegar pelas telas com as setas, tocar uma música completa, voltar (na primeira tela, voltar sai do app), fechar e abrir de novo (deve continuar logado).
+
+## Como se comporta
+
+- Setas e OK vão direto à página. O "voltar" do controle é entregue à página como a tecla `GoBack`; se a página não tiver o que fechar (primeira tela, tela de login, página que não carregou), o app fecha.
+- Sem rede aparece a página de erro do Android: volte para sair e abra de novo.
+- Sem ponte nativa (`addJavascriptInterface`), sem acesso a arquivo ou conteúdo, sem backup, depuração do WebView desligada, só HTTPS. Permissão única: `INTERNET`.
+
+## Endereços que o app pode abrir
+
+| Onde | Endereço | Por quê |
+| --- | --- | --- |
+| Tela principal | `music-player-two-gold.vercel.app` | é o app |
+| Quadros (iframes) | o mesmo, `www.youtube.com` e `about:blank` | o player oculto é um iframe do YouTube (`src/utils/youtubeEngine.ts`) |
+
+O Supabase não precisa estar na lista: o login é por código digitado no app, e o app só o chama por `fetch`, sem navegar até ele. Todo o resto é recusado em silêncio, sem abrir outro aplicativo.
+
+A lista vale para **navegação**. Os recursos que a página carrega (capas, rádios, podcasts, letras, scripts do YouTube, chamadas ao Supabase) não são filtrados, só obrigados a usar HTTPS: os endereços de rádios e podcasts são muitos e mudam. Hipótese a conferir: o `WebView` pode não consultar o app para todo quadro aninhado, e recusar um quadro de anúncio do YouTube pode atrapalhar o player.
+
+## Verificar sem Android SDK
+
+```bash
+bash native/android-tv/checks/run.sh   # precisa de python3 e JDK
+```
+
+O workflow roda isso, compila e confere o APK (`checks/check.py --apk`).
