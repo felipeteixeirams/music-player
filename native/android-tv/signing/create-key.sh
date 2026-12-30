@@ -13,20 +13,50 @@ stop() { echo "PARADO: $*" >&2; exit 1; }
 
 # The environment is what keeps other branches away from the key: refuse to store it anywhere less strict
 api="https://api.github.com/repos/$repo/environments/$environment"
-settings=$(curl -fsS "$api") || stop "o environment $environment não existe. Crie-o antes (README, passo 1)."
-policies=$(curl -fsS "$api/deployment-branch-policies") || stop "o environment $environment não está restrito a branches escolhidos (README, passo 1)."
+restrict="Abra Settings > Environments > $environment (crie só se não aparecer na lista) e deixe só o branch main (README, passo 1)."
+# Only a 404 means "not there": a network failure or the API limit must not send the user to create anything
+query() { # url, message for a 404
+  local answer status
+  answer=$(curl -sS -w '\n%{http_code}' "$1") || stop "não foi possível consultar o GitHub (falha de rede). Nada foi gravado: tente de novo em alguns minutos."
+  status=${answer##*$'\n'}
+  case $status in
+    200) printf '%s' "${answer%$'\n'*}";;
+    404) stop "$2";;
+    *) stop "o GitHub não respondeu à consulta (HTTP $status; pode ser o limite de consultas). Nada foi gravado: tente de novo em alguns minutos.";;
+  esac
+}
+settings=$(query "$api" "o environment $environment não existe. $restrict") || exit 1
+policies=$(query "$api/deployment-branch-policies" "o environment $environment não está restrito a branches escolhidos. $restrict") || exit 1
 python3 -I -c '
 import json, sys
 rule = json.loads(sys.argv[1]).get("deployment_branch_policy") or {}
 branches = [(p["name"], p.get("type", "branch")) for p in json.loads(sys.argv[2])["branch_policies"]]
 sys.exit(0 if rule.get("custom_branch_policies") and branches == [("main", "branch")] else 1)
-' "$settings" "$policies" || stop "o environment $environment precisa aceitar só o branch main (README, passo 1)."
+' "$settings" "$policies" || stop "o environment $environment precisa aceitar só o branch main. $restrict"
 
-read -r -s -p 'Senha da chave (cole e aperte Enter; não aparece): ' TV_PASS; echo
-[ "${#TV_PASS}" -ge 12 ] || stop "a senha precisa de pelo menos 12 caracteres."
-read -r -s -p 'Token do GitHub (cole e aperte Enter; não aparece): ' token; echo
-[ -n "$token" ] || stop "sem token."
+# Ask again instead of leaving: what is pasted after the script ends goes to the shell, and into its history
+while :; do
+  read -r -s -p 'Senha da chave (cole e aperte Enter; não aparece): ' TV_PASS || stop "sem senha."; echo
+  [ "${#TV_PASS}" -ge 12 ] && break
+  echo "A senha precisa de pelo menos 12 caracteres. Cole de novo."
+done
+while :; do
+  read -r -s -p 'Token do GitHub (cole e aperte Enter; não aparece): ' token || stop "sem token."; echo
+  [ -n "$token" ] && break
+  echo "Não veio nenhum token. Cole de novo."
+done
 export TV_PASS
+
+# Writing over a stored key changes the signature of the app: only with an explicit confirmation
+stored=$(GH_TOKEN="$token" gh secret list --env "$environment" --repo "$repo") \
+  || stop "não foi possível consultar os segredos: confira o token (README, passo 3) e a rede. Nada foi gravado."
+if grep -q '^ANDROID_TV_KEYSTORE' <<< "$stored"; then
+  echo "ATENÇÃO: já há segredo da chave no environment $environment."
+  echo "Trocar a chave obriga a desinstalar o app da TV e entrar de novo. Se a chave já está lá, não precisa rodar este script."
+  echo "Continue só para repetir uma gravação que falhou neste Codespace, ou para trocar a chave de propósito."
+  read -r -p 'Para substituir, digite SUBSTITUIR e aperte Enter (só Enter cancela): ' answer || answer=
+  [ "$answer" = SUBSTITUIR ] || stop "nada foi alterado."
+fi
 
 if [ -e "$file" ]; then
   keytool -list -keystore "$file" -alias tv -storepass:env TV_PASS > /dev/null 2>&1 || stop "a chave já existe e a senha não é a dela."

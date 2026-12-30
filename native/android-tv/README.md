@@ -9,7 +9,7 @@ Projeto isolado: não entra no `npm ci` nem no `tsc` da raiz, e o app web não o
 | Endereço | Quando vale |
 | --- | --- |
 | `https://music-player-two-gold.vercel.app/tv.apk` | só depois de o trabalho estar integrado na `main` e a Vercel publicar (redireciona para o de baixo) |
-| `https://github.com/felipeteixeirams/music-player/releases/download/tv-teste/tv.apk` | depois da primeira publicação do workflow, inclusive antes de integrar na `main` |
+| `https://github.com/felipeteixeirams/music-player/releases/download/tv-teste/tv.apk` | depois de uma publicação do workflow (só a `main` publica, com a chave fixa) |
 
 Nenhum dos dois pede login no GitHub. O link é público; o app continua exigindo o login por convite, e o APK não contém segredo.
 
@@ -66,11 +66,11 @@ O APK do release é assinado com a mesma chave em toda publicação e o `version
 
 Feita uma vez, só com o iPhone (Safari). A chave é criada num **Codespace** (um computador Linux do GitHub, aberto no navegador; há uma cota gratuita mensal) e vai dele direto para os segredos, sem aparecer na tela, em log ou no repositório. Estes passos **não foram testados no iPhone**. Nunca cole a senha ou o token num chat.
 
-Antes: este trabalho precisa estar integrado na `main`.
+Antes: este trabalho precisa estar integrado na `main`. Recomendação, antes dos passos: proteja a `main` (**Settings** > **Branches**, exigir pull request e o check `checks`), porque quem consegue alterar a `main` consegue ler a chave.
 
 ### 1. Criar o environment restrito à `main`
 
-No Safari: repositório > **Settings** > **Environments** > **New environment**, nome `tv-release`. Na página dele, em **Deployment branches and tags**, escolha **Selected branches and tags** > **Add deployment branch or tag rule**, tipo **Branch**, nome `main`. Deixe só essa regra. Não crie esses segredos em **Secrets and variables** (segredo de repositório é visível a qualquer branch).
+No Safari: repositório > **Settings** > **Environments**. Se `tv-release` já aparecer na lista, abra-o: ao integrar na `main`, o workflow roda e o GitHub o cria **sem restrição**. Só se não aparecer, use **New environment**, nome `tv-release`. Na página dele, em **Deployment branches and tags**, escolha **Selected branches and tags** > **Add deployment branch or tag rule**, tipo **Branch**, nome `main`. Deixe só essa regra. Não crie esses segredos em **Secrets and variables** (segredo de repositório é visível a qualquer branch).
 
 ### 2. Criar a senha
 
@@ -84,12 +84,14 @@ Abra <https://github.com/settings/personal-access-tokens/new> (token **Fine-grai
 
 1. No repositório, **Code** > **Codespaces** > **Create codespace on main**.
 2. No terminal, embaixo (se não aparecer: menu > **Terminal** > **New Terminal**), digite `bash native/android-tv/signing/create-key.sh` e Enter.
-3. Cole a senha quando pedir, Enter; volte à página do token, copie-o, cole quando pedir, Enter. Nada aparece enquanto se cola: é esperado. Se o Safari perguntar se pode colar, permita.
+3. Cole a senha quando pedir, Enter; volte à página do token, copie-o, cole quando pedir, Enter. Nada aparece enquanto se cola: é esperado. Se o Safari perguntar se pode colar, permita. Se a senha tiver menos de 12 caracteres ou o token vier vazio, o script pergunta de novo.
 4. No fim deve aparecer `Pronto` e a impressão digital (`SHA256:`), que é pública.
 
 Ele grava os segredos `ANDROID_TV_KEYSTORE` (a chave, em base64) e `ANDROID_TV_KEYSTORE_PASSWORD` (a senha) no environment `tv-release`; dá para conferir os nomes (não os valores) na página do environment.
 
-O script para sem gravar nada se o environment não aceitar só a `main`. Se falhar na gravação, rode de novo: ele reaproveita a chave criada.
+O script para sem gravar nada se o environment não aceitar só a `main`, ou se não conseguir consultar o GitHub (falha de rede ou limite de consultas: espere alguns minutos e rode de novo). Se falhar na gravação, rode de novo no mesmo Codespace: ele reaproveita a chave criada.
+
+**Se os segredos já existirem**, o script avisa e só continua se você digitar `SUBSTITUIR`. Se você só quer publicar ou instalar, aperte Enter para cancelar e vá ao passo 6: rodar em outro Codespace cria **outra** chave, e a TV exigiria desinstalar. Digite `SUBSTITUIR` apenas para repetir, no mesmo Codespace, uma gravação que falhou pela metade, ou para trocar a chave de propósito (inclusive se ela e a cópia se perderam).
 
 ### 5. Guardar a cópia e limpar
 

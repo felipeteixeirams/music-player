@@ -86,6 +86,7 @@ case "$1 $2" in
   "release create") mkdir -p "$FAKE_RELEASE"; cp "$4" "$FAKE_RELEASE/";;
   "release edit") ;;
   "secret set") cat > "$FAKE_SECRETS/$3";;
+  "secret list") [ -z "${FAKE_LIST_FAILS:-}" ] || exit 1; ls "$FAKE_SECRETS";;
   *) exit 2;;
 esac
 '''
@@ -171,15 +172,17 @@ def workflow_scenarios(tools, base):
 
 FAKE_CURL = '''#!/usr/bin/env bash
 for last; do :; done
+[ "${FAKE_HTTP:-}" != offline ] || exit 6
+if [ -n "${FAKE_HTTP:-}" ]; then printf '{}\n%s' "$FAKE_HTTP"; exit 0; fi
 case "$last" in
-  */deployment-branch-policies) printf '%s' "$FAKE_POLICIES";;
-  */environments/tv-release) printf '%s' "$FAKE_ENVIRONMENT";;
-  *) exit 22;;
+  */deployment-branch-policies) printf '%s\n200' "$FAKE_POLICIES";;
+  */environments/tv-release) printf '%s\n200' "$FAKE_ENVIRONMENT";;
+  *) printf '{}\n404';;
 esac
 '''
 
 
-def create_key(base, typed, custom=True, branches=('main',), again=None):
+def create_key(base, typed, custom=True, branches=('main',), again=None, extra=None):
     work = again or tempfile.mkdtemp(dir=base)
     script = os.path.join(work, 'project/signing/create-key.sh')
     if not again:
@@ -194,7 +197,7 @@ def create_key(base, typed, custom=True, branches=('main',), again=None):
            'FAKE_SECRETS': os.path.join(work, 'secrets'),
            'FAKE_ENVIRONMENT': '{"deployment_branch_policy": %s}' % ('{"protected_branches": false, "custom_branch_policies": true}' if custom else 'null'),
            'FAKE_POLICIES': '{"branch_policies": [%s]}' % policies}
-    done = run(['bash', script], env=env, stdin=typed)
+    done = run(['bash', script], env={**env, **(extra or {})}, stdin=typed)
     return {'work': work, 'code': done.returncode, 'said': done.stdout + done.stderr, 'log': read(os.path.join(work, 'log')),
             'file': os.path.join(work, 'project/aurastream-tv.p12'), 'secrets': os.path.join(work, 'secrets')}
 
@@ -204,19 +207,35 @@ def script_scenarios(tools, base):
     r = create_key(base, typed)
     names = sorted(os.listdir(r['secrets']))
     check('TV-5 AC4 create-key.sh stores the two secrets in the environment tv-release', r['code'] == 0 and names == ['ANDROID_TV_KEYSTORE', 'ANDROID_TV_KEYSTORE_PASSWORD']
-          and r['log'].count('--env tv-release') == 2 and r['log'].count('secret set') == 2)
+          and sum('--env tv-release' in c for c in r['log'].splitlines() if c.startswith('secret set')) == 2 and r['log'].count('secret set') == 2)
     stored = read(os.path.join(r['secrets'], names[0])) if names else ''
     check('TV-5 AC4 the stored keystore opens with the stored password', stored and '\n' not in stored and base64.b64decode(stored) == read_bytes(r['file'])
           and read(os.path.join(r['secrets'], names[1])) == PASSWORD and run([tools['keytool'], '-list', '-alias', 'tv', '-keystore', r['file'], '-storepass', PASSWORD]).returncode == 0)
     check('TV-5 AC2 create-key.sh prints no password, token nor keystore and passes none as an argument', not any(s and s in r['said'] + r['log'] for s in [PASSWORD, TOKEN, stored[:40]]))
     first = read_bytes(r['file'])
     r = create_key(base, typed, again=r['work'])
-    check('TV-5 AC4 running again reuses the key instead of making another', r['code'] == 0 and read_bytes(r['file']) == first)
+    check('TV-5 AC4 with the secrets already there, it warns and writes nothing without a confirmation', r['code'] != 0 and 'secret set' not in r['log'] and 'ATENÇÃO' in r['said'])
+    r = create_key(base, typed + 'SUBSTITUIR\n', again=r['work'])
+    check('TV-5 AC4 running again reuses the key instead of making another', r['code'] == 0 and read_bytes(r['file']) == first and r['log'].count('secret set') == 2)
+    os.remove(r['file'])
+    kept = read(os.path.join(r['secrets'], 'ANDROID_TV_KEYSTORE'))
+    r = create_key(base, typed + 'nao\n', again=r['work'])
+    check('TV-5 AC4 another Codespace (no local file) makes no key and keeps the stored one without a confirmation',
+          r['code'] != 0 and not os.path.exists(r['file']) and read(os.path.join(r['secrets'], 'ANDROID_TV_KEYSTORE')) == kept)
+    r = create_key(base, typed, extra={'FAKE_LIST_FAILS': '1'})
+    check('TV-5 AC4 when the secrets cannot be listed, nothing is written', r['code'] != 0 and not os.listdir(r['secrets']) and not os.path.exists(r['file']))
+    for status in ['offline', '403', '500']:
+        r = create_key(base, typed, extra={'FAKE_HTTP': status})
+        check(f'TV-5 AC4 a failed query ({status}) is not reported as a missing environment', r['code'] != 0 and 'não existe' not in r['said'] and 'tente de novo' in r['said'])
+    r = create_key(base, typed, extra={'FAKE_HTTP': '404'})
+    check('TV-5 AC4 a 404 says to open or create the environment', r['code'] != 0 and 'não existe' in r['said'])
     for label, options in [('no branch restriction', {'custom': False}), ('another branch allowed', {'branches': ('main', 'dev')}), ('no branch', {'branches': ()})]:
         r = create_key(base, typed, **options)
         check(f'TV-5 AC2 create-key.sh refuses an environment with {label}', r['code'] != 0 and not os.listdir(r['secrets']) and not os.path.exists(r['file']))
-    r = create_key(base, f'curta\n{TOKEN}\n')
+    r = create_key(base, 'curta\n')
     check('TV-5 AC4 create-key.sh refuses a short password', r['code'] != 0 and not os.listdir(r['secrets']) and not os.path.exists(r['file']))
+    r = create_key(base, f'curta\n{PASSWORD}\n\n{TOKEN}\n')
+    check('TV-5 AC4 a short password or an empty token is asked again', r['code'] == 0 and read(os.path.join(r['secrets'], 'ANDROID_TV_KEYSTORE_PASSWORD')) == PASSWORD)
 
 
 def main():
