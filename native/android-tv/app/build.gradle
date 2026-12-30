@@ -10,12 +10,14 @@ android {
         applicationId 'app.aurastream.tv'
         minSdk 26
         targetSdk 34
-        versionCode 1
+        // Grows with every run of the workflow, so a new APK installs over the old one; 1 outside GitHub Actions
+        versionCode((System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger())
         versionName '0.1-teste'
     }
 
     buildTypes {
-        // Test APK signed with the debug key of the machine that builds it (no keystore in the repository).
+        // Built with the debug key of the machine that builds it (no keystore in the repository); the publish job
+        // signs it again with the fixed key (TV-5).
         // debuggable false keeps the WebView closed to remote inspection.
         debug {
             debuggable false
