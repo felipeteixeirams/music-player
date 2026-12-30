@@ -1014,8 +1014,8 @@
   {
    "id": "TV-6",
    "titulo": "Cursor do controle: preenchido no menu, borda nas músicas",
-   "fase": "integracao",
-   "faseDesde": "2026-12-30T04:54",
+   "fase": "entregue",
+   "faseDesde": "2026-12-30T04:55",
    "risco": "normal",
    "arquivos": [
     "src/App.tsx",
@@ -1029,11 +1029,23 @@
    ],
    "spec": "docs/specs/current/tv-menu-cursor.spec.md",
    "dep": null,
-   "obs": "",
-   "resultado": null,
+   "obs": "Pergunta aberta com o usuário: aceitar o cursor sair da tela ao ler tela longa sem itens. P3: Safari no Mac com mouse e depois Tab/Enter.",
+   "resultado": {
+    "passou": true,
+    "o_que": "Cursor preenchido no menu e borda no conteúdo na TV; voltar leva o cursor ao item da tela (d0c3e74). Mudança no site: vale na TV sem reinstalar.",
+    "evidencia": "d0c3e74: npm test 599 passam, 0 falhas; lint limpo; e2e 318 passam, 3 falhas conhecidas; check-bundle ok; revisão aprovada após 2 rodadas",
+    "naoExercitado": [
+     "TV real e WebView do app",
+     "Estatísticas com setas",
+     "feed lento com histórico",
+     "1280x720 em alguns casos",
+     "custo do observador em TV fraca"
+    ]
+   },
    "frente": "TV",
    "validar": true,
-   "rodadasCorrecao": 2
+   "rodadasCorrecao": 2,
+   "validacao": "pendente"
   }
  ]
 }
