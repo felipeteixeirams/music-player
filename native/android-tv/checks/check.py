@@ -39,6 +39,18 @@ def workflow():
     return read(ROOT, '.github/workflows/android-tv.yml')
 
 
+def gradle_block(name):
+    """The text between the braces that open `name` in settings.gradle."""
+    text = re.sub(r'//[^\n]*', '', read(PROJECT, 'settings.gradle'))
+    start = text.index('{', text.index(name)) + 1
+    depth = 1
+    for end in range(start, len(text)):
+        depth += {'{': 1, '}': -1}.get(text[end], 0)
+        if depth == 0:
+            return text[start:end]
+    return ''
+
+
 def tracked():
     out = subprocess.run(['git', 'ls-files', '--cached', '--others', '--exclude-standard', PROJECT], cwd=ROOT, capture_output=True, text=True, check=True)
     return out.stdout.split()
@@ -55,6 +67,10 @@ def app():
 def sources():
     check('AC1 isolated project: tsc excludes native/ and there is no npm package', lambda: '"native"' in read(ROOT, 'tsconfig.json') and not any(p.endswith('package.json') for p in tracked()))
     check('AC1 exception registered in AGENTS.md', lambda: 'native/android-tv/' in read(ROOT, 'AGENTS.md'))
+    check('AC2 R-1: repositories for the build dependencies (aapt2), not only for plugins', lambda: all(s in gradle_block('dependencyResolutionManagement') for s in ['google()', 'mavenCentral()']))
+    check('AC2 S-1: a pull request from a fork does not publish the APK', lambda: re.search(r"- uses: actions/upload-artifact@\S+\n        if: github\.event_name != 'pull_request' \|\| github\.event\.pull_request\.head\.repo\.full_name == github\.repository\n", workflow()) and workflow().count('upload-artifact') == 1 and 'pull_request_target' not in workflow())
+    check('AC2 S-1: the checkout keeps no credential', lambda: 'persist-credentials: false' in workflow())
+    check('AC2 S-1: README says which runs to download from', lambda: all(s in read(PROJECT, 'README.md') for s in ['push', 'workflow_dispatch', 'fork', 'commit']))
     check('AC1 full-screen WebView of the production site', lambda: 'new WebView(' in java() and 'loadUrl(NavigationPolicy.START_URL)' in java() and 'Fullscreen' in read(PROJECT, 'app/src/main/res/values/styles.xml'))
     check('AC1 no library dependency', lambda: 'dependencies' not in read(PROJECT, 'app/build.gradle'))
     check('AC2 workflow: dispatch, push and pull request filtered by path', lambda: all(s in workflow() for s in ['workflow_dispatch:', 'push:', 'pull_request:', "'native/android-tv/**'"]))

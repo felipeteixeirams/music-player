@@ -26,6 +26,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-java@v4
         with:
@@ -46,7 +48,9 @@ jobs:
       - name: Check the built APK
         run: python3 -I native/android-tv/checks/check.py --apk native/android-tv/app/build/outputs/apk/debug/app-debug.apk
 
+      # A pull request from a fork builds and is checked, but never offers an installable APK
       - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         with:
           name: aurastream-tv-apk
           path: native/android-tv/app/build/outputs/apk/debug/app-debug.apk

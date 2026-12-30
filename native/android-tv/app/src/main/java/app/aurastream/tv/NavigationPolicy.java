@@ -12,12 +12,31 @@ public final class NavigationPolicy {
     public static final String START_URL = "https://" + APP_HOST + "/";
 
     /**
-     * The Android "back" never reaches a WebView page by itself. This sends the page the key its remote navigation
-     * already understands (src/utils/tvRemote.ts); the page cancels the event when it had something to close, and
-     * dispatchEvent then answers false. So the value of this script is "was it handled?".
+     * The Android "back" never reaches a WebView page by itself, and this script answers "did the page use it?".
+     * First, what is open on top (a sheet, a dialog, the "⋯" menu of the player): the page's own handler does not know
+     * most of them and would leave the app over them. The topmost one is closed the way a finger would do it, by its
+     * "close"/"cancel" button or by the backdrop, never by any other button (nothing is deleted or sent), and the app
+     * stays even if it did not close. Only with nothing open does the page get the key its remote navigation already
+     * understands (src/utils/tvRemote.ts): it cancels the event when it had a screen to leave, so dispatchEvent
+     * answers false.
      */
-    public static final String BACK_SCRIPT =
-        "!window.dispatchEvent(new KeyboardEvent('keydown',{key:'GoBack',bubbles:true,cancelable:true}))";
+    public static final String BACK_SCRIPT = String.join("\n",
+        "(function(){",
+        "  function visible(e){var s=getComputedStyle(e),r=e.getBoundingClientRect();",
+        "    return s.display!=='none'&&s.visibility!=='hidden'&&r.width>0&&r.height>0}",
+        "  function layer(e){var z=0;for(;e;e=e.parentElement){var v=parseInt(getComputedStyle(e).zIndex,10);if(v>z)z=v}return z}",
+        "  var open=Array.from(document.querySelectorAll('[role=\"dialog\"],[role=\"alertdialog\"],[role=\"menu\"]')).filter(visible);",
+        "  if(!open.length) return !window.dispatchEvent(new KeyboardEvent('keydown',{key:'GoBack',bubbles:true,cancelable:true}));",
+        "  var top=open.reduce(function(a,b){return layer(b)>=layer(a)?b:a});",
+        "  var buttons=Array.from(top.querySelectorAll('button')).filter(function(b){return !b.disabled&&visible(b)});",
+        "  var close=buttons.find(function(b){return /^Fechar( |$)/.test(b.getAttribute('aria-label')||'')})",
+        "    ||buttons.find(function(b){return /^(Cancelar|Fechar|Pronto)$/.test(b.textContent.trim())});",
+        "  if(close){close.click();return true}",
+        "  var backdrop=top.getAttribute('role')==='menu'?top.previousElementSibling",
+        "    :getComputedStyle(top).position==='fixed'?top:top.parentElement;",
+        "  if(backdrop&&getComputedStyle(backdrop).position==='fixed') backdrop.click();",
+        "  return true;",
+        "})()");
 
     private NavigationPolicy() {
     }

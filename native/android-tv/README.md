@@ -7,7 +7,7 @@ Projeto isolado: não entra no `npm ci` nem no `tsc` da raiz, e o app web não o
 ## Baixar o APK
 
 1. No GitHub, abra o repositório, aba **Actions**, workflow **Android TV (APK de teste)**.
-2. Abra a execução verde mais recente. Ela roda sozinha quando algo em `native/android-tv/` muda; o botão **Run workflow** só aparece depois que o workflow estiver na `main`.
+2. Abra uma execução verde disparada por `push` ou `workflow_dispatch` (o evento aparece na lista) em um branch **deste repositório**, e confira que o commit mostrado é o que você espera instalar. Não instale APK de execução de `pull_request`: o código pode ser de outra pessoa (um PR de fork nem publica o APK). A execução roda sozinha quando algo em `native/android-tv/` muda; o botão **Run workflow** só aparece depois que o workflow estiver na `main`.
 3. Em **Artifacts**, baixe `aurastream-tv-apk` (é preciso estar logado no GitHub; o arquivo fica 30 dias). Descompacte: sai `app-debug.apk`.
 
 ## Instalar na TV
@@ -45,7 +45,7 @@ Login com o código por e-mail, navegar pelas telas com as setas, tocar uma mús
 
 ## Como se comporta
 
-- Setas e OK vão direto à página. O "voltar" do controle é entregue à página como a tecla `GoBack`; se a página não tiver o que fechar (primeira tela, tela de login, página que não carregou), o app fecha.
+- Setas e OK vão direto à página. Com uma folha, um diálogo ou o menu "⋯" do player aberto, o "voltar" fecha o que está por cima (pelo botão de fechar ou cancelar, ou pelo fundo; nunca por outro botão) e não sai do app. Sem nada aberto, é entregue à página como a tecla `GoBack`; se a página não tiver o que fechar (primeira tela, tela de login, página que não carregou), o app fecha.
 - Sem rede aparece a página de erro do Android: volte para sair e abra de novo.
 - Sem ponte nativa (`addJavascriptInterface`), sem acesso a arquivo ou conteúdo, sem backup, depuração do WebView desligada, só HTTPS. Permissão única: `INTERNET`.
 
@@ -66,4 +66,10 @@ A lista vale para **navegação**. Os recursos que a página carrega (capas, rá
 bash native/android-tv/checks/run.sh   # precisa de python3 e JDK
 ```
 
-O workflow roda isso, compila e confere o APK (`checks/check.py --apk`).
+O "voltar" tem ainda um teste num Chromium, sobre páginas com a mesma estrutura das folhas do app (precisa do `npm ci` da raiz; fora do CI deste workflow):
+
+```bash
+node native/android-tv/checks/back-script.mjs   # CHROMIUM_PATH aponta para outro navegador, se preciso
+```
+
+O workflow roda o `run.sh`, compila e confere o APK (`checks/check.py --apk`).

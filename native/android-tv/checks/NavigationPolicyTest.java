@@ -12,6 +12,11 @@ public class NavigationPolicyTest {
     }
 
     public static void main(String[] args) {
+        // back-script.mjs runs the real script in a browser and asks for its text here
+        if (args.length == 1 && args[0].equals("--back-script")) {
+            System.out.print(NavigationPolicy.BACK_SCRIPT);
+            return;
+        }
         String app = "https://music-player-two-gold.vercel.app";
         check("AC1 start url is the production site", NavigationPolicy.START_URL.equals(app + "/"));
         check("AC6 main frame: app domain allowed", NavigationPolicy.allows(app + "/?a=1#b", true));
