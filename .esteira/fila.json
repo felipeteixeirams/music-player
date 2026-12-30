@@ -832,8 +832,8 @@
   {
    "id": "TVAPP-1",
    "titulo": "Aplicativo de teste para Android TV",
-   "fase": "pronto",
-   "faseDesde": "2026-12-30T01:41",
+   "fase": "integracao",
+   "faseDesde": "2026-12-30T01:56",
    "risco": "alto",
    "arquivos": [
     "native/android-tv",
@@ -849,7 +849,8 @@
    "obs": "",
    "resultado": null,
    "frente": "TV",
-   "validar": true
+   "validar": true,
+   "rodadasCorrecao": 1
   }
  ]
 }
