@@ -828,6 +828,28 @@
    "obs": "Relato de 2026-12-28 17:56 (horário do usuário). Às 21:58 UTC o /api/health?deep=1 estava ok e a status page do Supabase sem falha geral: hipótese de falha só no envio do código (e-mail/SMTP) com erro 5xx que o LOGIN-1 mostra como indisponibilidade. Falta o log de Auth do Supabase. | O usuário confirmou que o app desloga sozinho. Pelo código, saem da sessão: (a) 401 em /api (deixa o aviso \"Sua sessão terminou\") e (b) a biblioteca do Supabase ao falhar a renovação do token sem ser erro passageiro (sem aviso; hipótese). Pedidos os logs de /token e /otp e as opções de Sessions do painel.",
    "resultado": null,
    "frente": "Login"
+  },
+  {
+   "id": "TVAPP-1",
+   "titulo": "Aplicativo de teste para Android TV",
+   "fase": "pronto",
+   "faseDesde": "2026-12-30T01:41",
+   "risco": "alto",
+   "arquivos": [
+    "native/android-tv",
+    ".github/workflows/android-tv.yml",
+    "AGENTS.md",
+    "tsconfig.json",
+    "docs/masters/design-system.md",
+    "docs/README.md",
+    "docs/specs/current/android-tv-shell.spec.md"
+   ],
+   "spec": "docs/specs/current/android-tv-shell.spec.md",
+   "dep": null,
+   "obs": "",
+   "resultado": null,
+   "frente": "TV",
+   "validar": true
   }
  ]
 }

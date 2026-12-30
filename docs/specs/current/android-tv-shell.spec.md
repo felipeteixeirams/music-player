@@ -1,0 +1,26 @@
+# Aplicativo de teste para Android TV (TVAPP-1)
+
+Status: **decidido em 2026-12-30, não implementado.**
+
+Do master [Design system](../../masters/design-system.md).
+
+## Relato
+
+A TV do usuário (Semp TCL, Android/Google TV) abre o app no navegador, mas as setas movem um cursor. O site já tem navegação por setas, voltar e teclas de mídia (`src/utils/tvRemote.ts`). Hipótese: o navegador consome as setas; num WebView elas chegam à página.
+
+## Decisão (usuário, 2026-12-30)
+
+Teste pequeno primeiro. Recusados: versão completa já; só tentar pelo navegador.
+
+## Critérios de aceite
+
+- **AC1** O repositório SHALL ter um projeto Android isolado em `native/android-tv/` (WebView em tela cheia do site de produção `https://music-player-two-gold.vercel.app`), fora do `npm ci` e do `tsc` da raiz, com a exceção registrada no `AGENTS.md`.
+- **AC2** Um workflow do GitHub Actions SHALL gerar o APK de teste como artefato, sem segredo no repositório, e um README SHALL dizer como baixar e instalar na TV.
+- **AC3** O app SHALL aparecer na tela inicial da Android TV e não exigir tela de toque.
+- **AC4** As setas, OK e voltar SHALL chegar à página; voltar na primeira tela SHALL sair do app.
+- **AC5** O login SHALL persistir entre aberturas, e a reprodução SHALL ser permitida sem toque na tela.
+- **AC6** O WebView SHALL NOT expor ponte nativa à página, SHALL aceitar só HTTPS e SHALL abrir apenas o domínio do app e o necessário ao player.
+
+## Teste na TV (usuário)
+
+Login, navegação pelas telas, tocar uma música completa, voltar. Fora deste cartão: ícone definitivo, ajustes de foco, Play Store.
