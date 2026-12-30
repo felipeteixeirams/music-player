@@ -949,8 +949,8 @@
   {
    "id": "TV-4",
    "titulo": "Uma abertura só no app de TV",
-   "fase": "pronto",
-   "faseDesde": "2026-12-30T03:19",
+   "fase": "integracao",
+   "faseDesde": "2026-12-30T03:34",
    "risco": "normal",
    "arquivos": [
     "native/android-tv",
@@ -963,7 +963,7 @@
    ],
    "spec": "docs/specs/current/tv-single-splash.spec.md",
    "dep": null,
-   "obs": "",
+   "obs": "3d3873e em feat/TV-4 (local), revisão aprovada. Entra no branch de trabalho depois que o TV-5 estiver na main; não vai à main sem pedido do usuário. P3: limite de 30 s conta com o app em segundo plano; sessão lenta sem rede pode cair na tela de erro.",
    "resultado": null,
    "frente": "TV",
    "validar": true
@@ -971,8 +971,8 @@
   {
    "id": "TV-5",
    "titulo": "Chave de assinatura fixa do app de TV (atualizar por cima)",
-   "fase": "pronto",
-   "faseDesde": "2026-12-30T03:20",
+   "fase": "integracao",
+   "faseDesde": "2026-12-30T03:44",
    "risco": "alto",
    "arquivos": [
     "native/android-tv",
@@ -987,7 +987,8 @@
    "obs": "",
    "resultado": null,
    "frente": "TV",
-   "validar": true
+   "validar": true,
+   "rodadasCorrecao": 1
   }
  ]
 }
