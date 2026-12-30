@@ -943,6 +943,27 @@
    "resultado": null,
    "frente": "TV",
    "validar": true
+  },
+  {
+   "id": "TV-5",
+   "titulo": "Chave de assinatura fixa do app de TV (atualizar por cima)",
+   "fase": "pronto",
+   "faseDesde": "2026-12-30T03:20",
+   "risco": "alto",
+   "arquivos": [
+    "native/android-tv",
+    ".github/workflows/android-tv.yml",
+    "AGENTS.md",
+    "docs/masters/design-system.md",
+    "docs/README.md",
+    "docs/specs/current/tv-signing-key.spec.md"
+   ],
+   "spec": "docs/specs/current/tv-signing-key.spec.md",
+   "dep": null,
+   "obs": "",
+   "resultado": null,
+   "frente": "TV",
+   "validar": true
   }
  ]
 }
