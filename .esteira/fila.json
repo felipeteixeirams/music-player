@@ -832,8 +832,8 @@
   {
    "id": "TVAPP-1",
    "titulo": "Aplicativo de teste para Android TV",
-   "fase": "integracao",
-   "faseDesde": "2026-12-30T02:03",
+   "fase": "entregue",
+   "faseDesde": "2026-12-30T02:10",
    "risco": "alto",
    "arquivos": [
     "native/android-tv",
@@ -848,10 +848,21 @@
    ],
    "spec": "docs/specs/current/android-tv-shell.spec.md",
    "dep": null,
-   "obs": "2026-12-30: usuário pediu instalação por link direto (AC7).",
-   "resultado": null,
+   "obs": "2026-12-30: usuário pediu instalação por link direto (AC7). | P3/baixas: actions por tag móvel; texto do release sem SHA-256; feat/TVAPP-1 segue autorizado a publicar (tirar); redirecionamento só é testado no workflow Android; redirecionamento depende do nome do repositório.",
+   "resultado": {
+    "passou": true,
+    "o_que": "App de teste para Android TV; APK no Release tv-teste e /tv.apk no site (main 70333da).",
+    "evidencia": "run 52659581205 (Android TV) e 52659581122 (CI) success; release tv-teste com tv.apk (11716 bytes) do commit 70333da; Vercel success; revisão e segurança aprovadas",
+    "naoExercitado": [
+     "instalação em TV ou emulador",
+     "setas, OK, voltar e teclado na TV",
+     "login persistente e reprodução completa",
+     "download por /tv.apk e pelo app Downloader"
+    ]
+   },
    "frente": "TV",
-   "validar": true
+   "validar": true,
+   "validacao": "pendente"
   }
  ]
 }
