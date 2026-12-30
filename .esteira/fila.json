@@ -867,8 +867,8 @@
   {
    "id": "TV-1",
    "titulo": "Voltar um nível e foco nos menus pelo controle; modo leve na TV",
-   "fase": "integracao",
-   "faseDesde": "2026-12-30T03:08",
+   "fase": "entregue",
+   "faseDesde": "2026-12-30T03:22",
    "risco": "normal",
    "arquivos": [
     "src/App.tsx",
@@ -882,17 +882,29 @@
    ],
    "spec": "docs/specs/current/tv-remote-navigation.spec.md",
    "dep": null,
-   "obs": "",
-   "resultado": null,
+   "obs": "P3: depois de voltar ao Início o foco fica solto até a próxima seta; identificador de TV também pega celulares TCL/Linux ARM; folhas sem teste.",
+   "resultado": {
+    "passou": true,
+    "o_que": "Voltar um nível, foco nos menus, voltar ao Início antes de sair e modo leve na TV (e301179, main 10a4ea9).",
+    "evidencia": "npm test 599 passam, 0 falhas; lint limpo; e2e 299 passam, 3 falhas intermitentes já conhecidas; check-bundle ok; revisão aprovada na 2a rodada; CI e APK success",
+    "naoExercitado": [
+     "TV real e controle remoto",
+     "player do YouTube com o identificador Android TV",
+     "voltar/foco em várias folhas sem teste automatizado",
+     "iPhone e mouse em aparelho",
+     "desempenho em TV modesta"
+    ]
+   },
    "frente": "TV",
    "validar": true,
-   "rodadasCorrecao": 1
+   "rodadasCorrecao": 1,
+   "validacao": "pendente"
   },
   {
    "id": "TV-2",
    "titulo": "Abertura animada do app de TV",
-   "fase": "integracao",
-   "faseDesde": "2026-12-30T03:13",
+   "fase": "entregue",
+   "faseDesde": "2026-12-30T03:22",
    "risco": "normal",
    "arquivos": [
     "native/android-tv",
@@ -902,10 +914,22 @@
    ],
    "spec": "docs/specs/current/tv-splash.spec.md",
    "dep": null,
-   "obs": "",
-   "resultado": null,
+   "obs": "30 s confirmados pelo usuário. Uma abertura só virou TV-4.",
+   "resultado": {
+    "passou": true,
+    "o_que": "Abertura animada e tela de erro com 'Tentar de novo' no app de TV (cefd406, main 10a4ea9).",
+    "evidencia": "checks 47+34+17, 0 falhas; npm test 599 passam; APK compilado e publicado (run 52669357257, tv.apk 17636 bytes); revisão aprovada",
+    "naoExercitado": [
+     "animação, foco e teclas em TV ou emulador",
+     "ordem dos callbacks do WebView em falha de rede",
+     "limite de 30 s",
+     "erro de certificado",
+     "offline com service worker"
+    ]
+   },
    "frente": "TV",
-   "validar": true
+   "validar": true,
+   "validacao": "pendente"
   },
   {
    "id": "TV-3",
