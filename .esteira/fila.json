@@ -842,11 +842,13 @@
     "tsconfig.json",
     "docs/masters/design-system.md",
     "docs/README.md",
-    "docs/specs/current/android-tv-shell.spec.md"
+    "docs/specs/current/android-tv-shell.spec.md",
+    "public/tv.apk",
+    "vercel.json"
    ],
    "spec": "docs/specs/current/android-tv-shell.spec.md",
    "dep": null,
-   "obs": "",
+   "obs": "2026-12-30: usuário pediu instalação por link direto (AC7).",
    "resultado": null,
    "frente": "TV",
    "validar": true
