@@ -945,6 +945,49 @@
    "obs": "Foto de 2026-12-30: no app de TV, \"Peter Pan\" não começou e apareceu o TAP_NOTICE, que cita \"iPhone\". O WebView já libera tocar sem gesto; causa desconhecida (falta o Diagnóstico). Na mesma foto, mini player e aviso cobrem os cartões na base. Faltam as demais telas para a revisão de tela grande.",
    "resultado": null,
    "frente": "TV"
+  },
+  {
+   "id": "TV-4",
+   "titulo": "Uma abertura só no app de TV",
+   "fase": "pronto",
+   "faseDesde": "2026-12-30T03:19",
+   "risco": "normal",
+   "arquivos": [
+    "native/android-tv",
+    "src/App.tsx",
+    "src/main.tsx",
+    "index.html",
+    "docs/masters/design-system.md",
+    "docs/README.md",
+    "docs/specs/current/tv-single-splash.spec.md"
+   ],
+   "spec": "docs/specs/current/tv-single-splash.spec.md",
+   "dep": null,
+   "obs": "",
+   "resultado": null,
+   "frente": "TV",
+   "validar": true
+  },
+  {
+   "id": "TV-5",
+   "titulo": "Chave de assinatura fixa do app de TV (atualizar por cima)",
+   "fase": "pronto",
+   "faseDesde": "2026-12-30T03:20",
+   "risco": "alto",
+   "arquivos": [
+    "native/android-tv",
+    ".github/workflows/android-tv.yml",
+    "AGENTS.md",
+    "docs/masters/design-system.md",
+    "docs/README.md",
+    "docs/specs/current/tv-signing-key.spec.md"
+   ],
+   "spec": "docs/specs/current/tv-signing-key.spec.md",
+   "dep": null,
+   "obs": "",
+   "resultado": null,
+   "frente": "TV",
+   "validar": true
   }
  ]
 }
