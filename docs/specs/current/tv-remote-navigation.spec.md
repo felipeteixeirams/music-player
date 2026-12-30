@@ -16,3 +16,7 @@ No código, `remoteBackRef` (`App.tsx`) fecha os Ajustes sem olhar a página ou 
 - **AC2** WHEN um menu, folha ou página abrir pelo controle THEN o foco SHALL ir para dentro dela; ao fechar, SHALL voltar ao item que a abriu.
 - **AC3** WHILE uma folha estiver aberta THEN as setas SHALL ficar dentro dela, e o item focado SHALL estar visível.
 - **AC4** O app de TV SHALL se identificar ao site de modo que o modo leve ligue no automático.
+
+## Voltar na raiz das abas (usuário, 2026-12-30)
+
+- **AC5** WHEN "voltar" for acionado na primeira tela de Rádio, Biblioteca ou Buscar, sem nada aberto, THEN o sistema SHALL ir ao Início; só no Início o app de TV SHALL sair. Recusado: sair direto. Substitui o trecho "na primeira tela" do AC1.
