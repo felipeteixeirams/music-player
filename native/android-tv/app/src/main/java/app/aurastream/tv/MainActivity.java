@@ -24,8 +24,8 @@ import java.util.List;
 
 /**
  * The whole app: a full-screen WebView of the production site. The remote's arrows and OK go to the page as ordinary
- * keys; only "back" needs help. The page gets no native bridge. Until the site is visible it is covered by the opening,
- * or by an error screen with "try again" (TV-2); which one is decided by LoadState.
+ * keys; only "back" needs help. The page gets no native bridge. Until the app is painted it is covered by the opening,
+ * or by an error screen with "try again" (TV-2, TV-4); which one is decided by LoadState.
  */
 public class MainActivity extends Activity {
     private final LoadState state = new LoadState();
@@ -33,6 +33,18 @@ public class MainActivity extends Activity {
     private final Runnable timeout = () -> {
         state.timedOut();
         render();
+    };
+    /** Asks the page, again and again, whether the app is painted. */
+    private final Runnable probe = new Runnable() {
+        @Override
+        public void run() {
+            if (!state.probes()) return;
+            webView.evaluateJavascript(LoadState.PAINT_SCRIPT, answer -> {
+                state.paintAnswer(answer);
+                render();
+            });
+            handler.postDelayed(this, LoadState.PROBE_MS);
+        }
     };
     private final List<ObjectAnimator> barAnimators = new ArrayList<>();
     private LoadState.Screen rendered;
@@ -78,7 +90,8 @@ public class MainActivity extends Activity {
             @Override
             public void onPageCommitVisible(WebView view, String url) {
                 state.pageVisible();
-                render();
+                handler.removeCallbacks(probe);
+                handler.post(probe);
             }
 
             @Override
@@ -126,7 +139,10 @@ public class MainActivity extends Activity {
         LoadState.Screen screen = state.screen();
         if (screen == rendered) return;
         rendered = screen;
-        if (screen != LoadState.Screen.SPLASH) handler.removeCallbacks(timeout);
+        if (screen != LoadState.Screen.SPLASH) {
+            handler.removeCallbacks(timeout);
+            handler.removeCallbacks(probe);
+        }
         if (screen == LoadState.Screen.SITE) {
             error.setVisibility(View.GONE);
             splash.setFocusable(false);
@@ -178,7 +194,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** The site is already loaded under the opening: this short fade delays nothing. */
+    /** The app is already painted under the opening: this short fade delays nothing. */
     private void leaveOpening() {
         splash.animate().alpha(0f).setDuration(250).withEndAction(() -> {
             splash.setVisibility(View.GONE);
@@ -207,6 +223,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         handler.removeCallbacks(timeout);
+        handler.removeCallbacks(probe);
         splash.animate().cancel();
         stopOpening();
         // Stops the sound when the app is left with "back"

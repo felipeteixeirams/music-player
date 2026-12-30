@@ -59,6 +59,7 @@ O app segue a linguagem visual do Apple Music: fundo preto, texto branco com ní
 - **INV-TV-02:** na TV, o que abre pelo controle (menu, folha, página) recebe o foco e, ao fechar, o foco volta ao item que abriu, mesmo que a tela tenha sido redesenhada. Quando a página chega depois, o foco a espera no "voltar" do topo, nunca na barra lateral. Campos de texto não recebem o foco inicial (abriria o teclado). Depois de toque ou clique, e fora da TV, nada move o foco.
 - **INV-TV-03:** na TV, com uma confirmação, folha ou menu aberto, as setas ficam dentro do que está por cima e o item focado rola para ficar visível.
 - **INV-TV-04:** o app de Android TV acrescenta `AuraStreamTV (Android TV)` ao identificador do navegador (`NavigationPolicy.USER_AGENT_SUFFIX`), e o modo leve liga no automático. Um APK anterior continua sem isso.
+- **INV-TV-05:** o app de TV mostra uma abertura só: a nativa fica até o site dizer que o app está pintado. `index.html` nasce com `<html data-app-paint="pending">` e `src/main.tsx` troca para `painted` quando `#splash` saiu e há algo desenhado em `#root` (app, login ou tela de erro). Sem isso em 30 s, o app de TV mostra o erro; um site sem a marca aparece no primeiro desenho. Não tire nem renomeie o atributo: o APK instalado depende dele.
 - **INV-HOME-02:** as curtidas entram no ranking dos artistas dos cartões "Feito para você" e "Estação de descoberta" com 3 pontos cada (`LIKE_WEIGHT`), igual a 3 reproduções: um artista só curtido, nunca tocado, já aparece. Reprodução recente (30 dias) vale 2 e antiga vale 1, como antes. Os cartões são refeitos quando a ordem dos 3 primeiros muda (`usePersonalMixes`).
 
 ## Atualização deste master
@@ -67,7 +68,7 @@ Atualize ao mudar a direção visual, o conjunto de tokens ou o estado das fases
 
 - [Navegação pelo controle remoto](../specs/current/tv-remote-navigation.spec.md) (TV-1, implementado em 2026-12-30, INV-TV-01 a 04; a conferir na TV).
 - [Chave de assinatura fixa do app de TV](../specs/current/tv-signing-key.spec.md) (TV-5, decidido em 2026-12-30, não implementado).
-- [Uma abertura só no app de TV](../specs/current/tv-single-splash.spec.md) (TV-4, decidido em 2026-12-30, não implementado).
+- [Uma abertura só no app de TV](../specs/current/tv-single-splash.spec.md) (TV-4, implementado em 2026-12-30, INV-TV-05; a compilar no CI e conferir na TV).
 - [Abertura do app de TV](../specs/current/tv-splash.spec.md) (TV-2, implementado em 2026-12-30 em `native/android-tv/`, a compilar no CI e conferir na TV).
 - [Aplicativo de teste para Android TV](../specs/current/android-tv-shell.spec.md) (TVAPP-1, projeto em `native/android-tv/` implementado em 2026-12-30, a compilar no CI e testar na TV; instalação por `/tv.apk`, que redireciona para o release de teste).
 - [Ajustes por categorias](../specs/current/settings-categories.spec.md) (AJUSTES-1, implementado em 2026-12-27, a conferir no iPhone).

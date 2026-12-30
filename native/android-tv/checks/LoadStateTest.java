@@ -6,6 +6,11 @@ public class LoadStateTest {
     private static int run = 0;
     private static int failed = 0;
 
+    private static final String PENDING = "\"pending\"";
+    private static final String PAINTED = "\"painted\"";
+    /** The answer for a site published before TV-4, which has no mark. */
+    private static final String LEGACY = "null";
+
     private static void check(String name, boolean ok) {
         run++;
         if (!ok) failed++;
@@ -15,6 +20,15 @@ public class LoadStateTest {
     private static LoadState shown() {
         LoadState state = new LoadState();
         state.pageVisible();
+        state.paintAnswer(LEGACY);
+        return state;
+    }
+
+    /** A site of today, drawn but with the app not on screen yet. */
+    private static LoadState pending() {
+        LoadState state = new LoadState();
+        state.pageVisible();
+        state.paintAnswer(PENDING);
         return state;
     }
 
@@ -58,12 +72,37 @@ public class LoadStateTest {
         check("TV-2 AC3 try again goes back to the splash", again.retry() && again.screen() == Screen.SPLASH);
         check("TV-2 AC3 a second OK does not load twice", !again.retry());
         again.pageVisible();
+        again.paintAnswer(PAINTED);
         check("TV-2 AC3 the site shows after trying again", again.screen() == Screen.SITE);
         check("TV-2 AC3 nothing to try again on the visible site", !shown().retry());
 
         check("TV-2 AC3 back on the error screen leaves the app", failedLoad().backLeaves());
         check("TV-2 AC3 back on the splash leaves the app", new LoadState().backLeaves());
         check("TV-2 AC3 back on the site is asked to the page", !shown().backLeaves());
+
+        LoadState waiting = pending();
+        check("TV-4 AC1 the first drawing of the page does not take the opening away", waiting.screen() == Screen.SPLASH && waiting.probes());
+        waiting.paintAnswer(PAINTED);
+        check("TV-4 AC1 the opening leaves when the app is painted", waiting.screen() == Screen.SITE && !waiting.probes());
+        check("TV-4 AC1 the page is not asked before it is drawn", !new LoadState().probes());
+        LoadState early = new LoadState();
+        early.paintAnswer(LEGACY);
+        check("TV-4 AC1 an answer from before the first drawing is ignored", early.screen() == Screen.SPLASH);
+        check("TV-4 AC1 a site without the mark (older) shows at its first drawing", shown().screen() == Screen.SITE);
+
+        LoadState never = pending();
+        never.timedOut();
+        check("TV-4 AC2 an app never painted ends on the error screen", never.screen() == Screen.ERROR && !never.probes());
+        never.paintAnswer(PAINTED);
+        check("TV-4 AC2 a late answer does not hide the error", never.screen() == Screen.ERROR);
+        never.retry();
+        never.paintAnswer(PAINTED);
+        check("TV-4 AC2 after try again, an answer of the old page is ignored", never.screen() == Screen.SPLASH && !never.probes());
+        never.pageVisible();
+        never.paintAnswer(PAINTED);
+        check("TV-4 AC2 after try again the app shows when painted", never.screen() == Screen.SITE);
+        check("TV-4 AC1 the script is a constant that only reads the mark",
+                LoadState.PAINT_SCRIPT.equals("document.documentElement.getAttribute('data-app-paint')"));
 
         System.out.println(run + " tests, " + failed + " failed");
         System.exit(failed == 0 ? 0 : 1);
