@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">AuraStream TV (teste)</string>
+    <string name="brand">AuraStream</string>
+    <string name="load_error">Não foi possível carregar o AuraStream</string>
+    <string name="load_error_hint">Verifique a internet da TV.</string>
+    <string name="retry">Tentar de novo</string>
 </resources>
