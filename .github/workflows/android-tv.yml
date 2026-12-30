@@ -1,7 +1,8 @@
 name: Android TV (APK de teste)
 
-# Builds the test APK of native/android-tv and, from main or feat/TVAPP-1, publishes it as the asset tv.apk of the
-# prerelease tv-teste (/tv.apk in vercel.json redirects there). It is not a required check and uses no secret.
+# Builds the test APK of native/android-tv and, from main, signs it with the fixed key and publishes it as the asset
+# tv.apk of the prerelease tv-teste (/tv.apk in vercel.json redirects there). It is not a required check. Only the
+# publish job sees the key: two secrets of the environment tv-release, which must accept the branch main only.
 on:
   workflow_dispatch:
   push:
@@ -58,12 +59,14 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-  # The only job with write access. It gets no checkout and runs no code of the repository: it downloads the APK built
-  # above and hands it to gh. Only main and feat/TVAPP-1 (until it is merged) replace the APK the TV installs.
+  # The only job with write access and with the signing key. It gets no checkout and runs no code of the repository: it
+  # downloads the APK built above, signs it with the runner's apksigner and hands it to gh. Only main.
   publish:
-    name: Publica o APK no release de teste
+    name: Assina e publica o APK no release de teste
     needs: apk
-    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feat/TVAPP-1')
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+    # The secrets live in this environment, not in the repository: GitHub gives them to no other branch
+    environment: tv-release
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -76,18 +79,60 @@ jobs:
         with:
           name: aurastream-tv-apk
 
+      - name: Sign with the fixed key
+        id: sign
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_TV_KEYSTORE }}
+          KS_PASS: ${{ secrets.ANDROID_TV_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "$KEYSTORE_B64" ] && [ -z "$KS_PASS" ]; then
+            echo "::warning::Sem a chave fixa no environment tv-release: o APK publicado não foi trocado (native/android-tv/README.md)."
+            echo "assinado=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$KS_PASS" ]; then
+            echo "::error::Falta um dos dois segredos do environment tv-release."
+            exit 1
+          fi
+          keys=$(mktemp -d "$RUNNER_TEMP/tv.XXXXXX")
+          trap 'rm -rf "$keys"' EXIT
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$keys/tv.p12"
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
+          "$tools/apksigner" sign --ks "$keys/tv.p12" --ks-type PKCS12 --ks-key-alias tv \
+            --ks-pass env:KS_PASS --key-pass env:KS_PASS --out tv.apk app-debug.apk
+          "$tools/apksigner" verify --print-certs tv.apk | grep 'certificate SHA-256' > certificado.txt
+          echo "assinado=true" >> "$GITHUB_OUTPUT"
+
       - name: Publish tv.apk
+        if: steps.sign.outputs.assinado == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          mv app-debug.apk tv.apk
-          title="Android TV (teste) ${GITHUB_SHA:0:7} de $GITHUB_REF_NAME"
-          notes="APK de teste do AuraStream para Android TV. Commit $GITHUB_SHA do branch $GITHUB_REF_NAME (vale este commit, não o da tag).
-          Execução: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID
-          Assinado com chave de depuração nova: desinstale a versão anterior antes."
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
+          version_code() { "$tools/aapt2" dump badging "$1" | sed -n "s/^package: .* versionCode='\([0-9]*\)'.*/\1/p"; }
+          new=$(version_code tv.apk)
+          old=0
+          exists=false
           if gh release view tv-teste > /dev/null 2>&1; then
+            exists=true
+            if gh release view tv-teste --json assets --jq '.assets[].name' | grep -qx tv.apk; then
+              gh release download tv-teste --pattern tv.apk --dir published
+              old=$(version_code published/tv.apk)
+            fi
+          fi
+          # Android refuses to install a lower versionCode over the app: an old run executed again publishes nothing
+          if ! [ "$new" -gt "$old" ]; then
+            echo "::error::versionCode $new não é maior que o publicado ($old): nada foi trocado. Dispare uma execução nova."
+            exit 1
+          fi
+          title="Android TV (teste) ${GITHUB_SHA:0:7} de $GITHUB_REF_NAME"
+          notes="APK de teste do AuraStream para Android TV, versionCode $new. Commit $GITHUB_SHA do branch $GITHUB_REF_NAME (vale este commit, não o da tag).
+          Execução: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID
+          Assinado com a chave fixa ($(cat certificado.txt)). Um APK anterior, de chave de depuração, precisa ser desinstalado uma vez."
+          if [ "$exists" = true ]; then
             gh release upload tv-teste tv.apk --clobber
             gh release edit tv-teste --prerelease --title "$title" --notes "$notes"
           else

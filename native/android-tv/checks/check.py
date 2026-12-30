@@ -57,7 +57,8 @@ def tracked():
 
 
 APK_URL = 'https://github.com/felipeteixeirams/music-player/releases/download/tv-teste/tv.apk'
-PUBLISH_IF = "(github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feat/TVAPP-1')"
+PUBLISH_IF = "(github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'"
+SECRETS = ['ANDROID_TV_KEYSTORE', 'ANDROID_TV_KEYSTORE_PASSWORD']
 
 
 def job(name):
@@ -68,6 +69,11 @@ def job(name):
 def run_scripts(text):
     """The shell of every `run:` step, block or one line."""
     return re.findall(r'^ +(?:- )?run: \|\n((?:(?: {10}.*)?\n)+)', text, re.M) + re.findall(r'^ +(?:- )?run: (?!\|)(.*)$', text, re.M)
+
+
+def steps(name):
+    """The text of each step of one job."""
+    return re.split(r'^      - ', job(name), flags=re.M)[1:]
 
 
 def features():
@@ -124,9 +130,15 @@ def sources():
     check('AC1 full-screen WebView of the production site', lambda: 'new WebView(' in java() and 'loadUrl(NavigationPolicy.START_URL)' in java() and 'Fullscreen' in read(PROJECT, 'app/src/main/res/values/styles.xml'))
     check('AC1 no library dependency', lambda: 'dependencies' not in read(PROJECT, 'app/build.gradle'))
     check('AC2 workflow: dispatch, push and pull request filtered by path', lambda: all(s in workflow() for s in ['workflow_dispatch:', 'push:', 'pull_request:', "'native/android-tv/**'"]))
-    check('AC2 workflow: contents: read by default, no secret', lambda: re.search(r'^permissions:\n  contents: read\n(?! )', workflow(), re.M) and 'permissions:' not in job('apk') and 'secrets.' not in workflow())
+    check('AC2 workflow: contents: read by default, no secret in the build job', lambda: re.search(r'^permissions:\n  contents: read\n(?! )', workflow(), re.M) and 'permissions:' not in job('apk') and 'secrets' not in job('apk') and 'environment:' not in job('apk'))
+    check('TV-5 AC2 the two secrets appear only in the env of the signing step', lambda: re.findall(r'secrets\.(\w+)', workflow()) == SECRETS and [re.findall(r'secrets\.(\w+)', s) for s in steps('publish') if 'secrets.' in s] == [SECRETS] and 'secrets: ' not in workflow() and 'toJSON(secrets' not in workflow())
+    check('TV-5 AC2 the publish job is bound to the environment tv-release', lambda: re.findall(r'^    environment: (.*)$', job('publish'), re.M) == ['tv-release'] and workflow().count('environment:') == 1)
+    check('TV-5 AC2 no shell tracing and no artifact out of the publish job', lambda: not re.search(r'set -\w*x|ACTIONS_STEP_DEBUG', workflow()) and 'upload-artifact' not in job('publish') and not re.search(r'echo[^\n]*\$\{?(KEYSTORE_B64|KS_PASS)', workflow()))
+    check('TV-5 AC1 versionCode comes from the run number', lambda: re.search(r"versionCode\b.*System\.getenv\('GITHUB_RUN_NUMBER'\)", read(PROJECT, 'app/build.gradle')))
+    check('TV-5 AC2 keystore files are ignored by git', lambda: all(s in read(PROJECT, '.gitignore').split() for s in ['*.p12', '*.jks', '*.keystore']))
+    check('TV-5 AC4 README: key, environment restricted to main, token, warning', lambda: all(s in read(PROJECT, 'README.md') for s in SECRETS + ['tv-release', 'Selected branches and tags', 'Codespace', 'Fine-grained', 'Environments', 'create-key.sh', 'Revoke', 'perder a chave', 'desinstalar']))
     check('AC7 only the publish job writes: two permission blocks, one write', lambda: workflow().count('permissions:') == 2 and re.findall(r'^ *([\w-]+): write\b', workflow(), re.M) == ['contents'] and '    permissions:\n      contents: write\n' in job('publish') and 'write-all' not in workflow())
-    check('AC7 publishes only on push or manual run of main or feat/TVAPP-1, after the build', lambda: f'    if: {PUBLISH_IF}\n' in job('publish') and job('publish').count(' if:') == 1 and '    needs: apk\n' in job('publish'))
+    check('AC7 publishes only on push or manual run of main, after the build', lambda: f'    if: {PUBLISH_IF}\n' in job('publish') and len(re.findall(r'^    if:', job('publish'), re.M)) == 1 and 'TVAPP' not in workflow() and '    needs: apk\n' in job('publish'))
     check('AC7 publish job runs no repository code: only the artifact download', lambda: 'checkout' not in job('publish') and re.findall(r'uses: (\S+)', job('publish')) == ['actions/download-artifact@v4'] and not re.search(r'\b(bash|sh|python3?|node|npm|gradle)\b|\./', ''.join(run_scripts(job('publish')))))
     check('AC7 no expression is interpolated into a shell script', lambda: run_scripts(job('publish')) and not any('${{' in r for r in run_scripts(workflow())))
     check('AC7 asset tv.apk of the prerelease tv-teste, commit in the text', lambda: all(s in job('publish') for s in ['tv-teste', 'tv.apk', '--prerelease', '--clobber', '$GITHUB_SHA', 'GH_TOKEN: ${{ github.token }}']))
@@ -173,6 +185,8 @@ def apk(path):
 
     badging, tree = dump('badging'), dump('xmltree', '--file', 'AndroidManifest.xml')
     print(badging)
+    number = os.environ.get('GITHUB_RUN_NUMBER')
+    check('TV-5 AC1 APK: versionCode is the run number of the workflow', lambda: not number or f"versionCode='{number}'" in badging)
     check('AC3 APK: leanback launchable activity with banner', lambda: 'leanback-launchable-activity' in badging and re.search(r'android:banner\(', tree))
     check('AC3 APK: touchscreen not required', lambda: "uses-feature-not-required: name='android.hardware.touchscreen'" in badging)
     check('AC6 APK: only INTERNET', lambda: re.findall(r"uses-permission: name='([^']+)'", badging) == ['android.permission.INTERNET'])
