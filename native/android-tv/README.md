@@ -64,13 +64,14 @@ Cada execução do workflow assina o APK com uma chave de depuração nova (não
 
 ## O que testar
 
-Login com o código por e-mail, navegar pelas telas com as setas, tocar uma música completa, voltar (na primeira tela, voltar sai do app), fechar e abrir de novo (deve continuar logado).
+A abertura (sem tela branca) e, com a rede da TV desligada, a tela de erro e o **Tentar de novo**; login com o código por e-mail, navegar pelas telas com as setas, tocar uma música completa, voltar (na primeira tela, voltar sai do app), fechar e abrir de novo (deve continuar logado).
 
 ## Como se comporta
 
 - Setas e OK vão direto à página. O "voltar" chega a ela como a tecla `GoBack`: a página diz no `<html>` (`data-tv-back="page"`) que fecha um nível por vez, e o app então não clica em nada. Numa página que não diz isso (tela de login, site antigo), com uma folha, um diálogo ou o menu "⋯" aberto o app fecha o que está por cima (pelo botão de fechar ou cancelar, ou pelo fundo; nunca por outro botão). Se não houver o que fechar, o app fecha.
 - O identificador do navegador leva `AuraStreamTV (Android TV)` no fim, e o site liga o modo leve no automático.
-- Sem rede aparece a página de erro do Android: volte para sair e abra de novo.
+- Ao abrir, as barrinhas do ícone e o nome **AuraStream** surgem sobre fundo preto e ficam até o `WebView` desenhar o site (TV-2, [spec](../../docs/specs/current/tv-splash.spec.md)). Enquanto a página está coberta, as teclas do controle não chegam a ela.
+- Se a página principal não carregar (sem rede, erro HTTP ou mais de 30 s sem aparecer), a tela diz que não foi possível carregar e oferece **Tentar de novo** (OK); "voltar" sai do app. Falha de capa, script ou outro recurso da página não conta.
 - Sem ponte nativa (`addJavascriptInterface`), sem acesso a arquivo ou conteúdo, sem backup, depuração do WebView desligada, só HTTPS. Permissão única: `INTERNET`.
 
 ## Endereços que o app pode abrir

@@ -78,6 +78,42 @@ def app():
     return manifest().find('application')
 
 
+def res(*parts):
+    return ET.fromstring(read(PROJECT, 'app/src/main/res', *parts))
+
+
+def view(view_id):
+    """The element of the overlay layout with this id."""
+    return next(e for e in res('layout/overlay.xml').iter() if e.get(A + 'id') == '@+id/' + view_id)
+
+
+def method(name):
+    """The body of one method of the Java sources."""
+    text = java()
+    start = text.index('{', re.search(rf'\b(?:void|boolean) {name}\(', text).end()) + 1
+    depth = 1
+    for end in range(start, len(text)):
+        depth += {'{': 1, '}': -1}.get(text[end], 0)
+        if depth == 0:
+            return text[start:end]
+    return ''
+
+
+def resources_resolve():
+    """Every @drawable, @string and @layout used in XML or Java exists (there is no SDK here to say so)."""
+    base = os.path.join(PROJECT, 'app/src/main/res')
+    files = [os.path.join(d, f) for d, _, fs in os.walk(base) for f in fs]
+    strings = {s.get('name') for s in res('values/strings.xml')}
+    ids = set()
+    for path in files:
+        ids.update(re.findall(r'"@\+id/(\w+)"', read(path)))
+        ET.fromstring(read(path))
+    names = {(os.path.basename(os.path.dirname(p)).split('-')[0], os.path.splitext(os.path.basename(p))[0]) for p in files}
+    text = ''.join(read(p) for p in files) + read(PROJECT, 'app/src/main/AndroidManifest.xml') + java()
+    used = re.findall(r'(?:@|\bR\.)(drawable|string|layout|id)[/.](\w+)', text)
+    return used and all(n in strings if t == 'string' else n in ids if t == 'id' else (t, n) in names for t, n in used)
+
+
 def sources():
     check('AC1 isolated project: tsc excludes native/ and there is no npm package', lambda: '"native"' in read(ROOT, 'tsconfig.json') and not any(p.endswith('package.json') for p in tracked()))
     check('AC1 exception registered in AGENTS.md', lambda: 'native/android-tv/' in read(ROOT, 'AGENTS.md'))
@@ -115,6 +151,17 @@ def sources():
     check('AC6 WebView debugging off, APK not debuggable', lambda: 'setWebContentsDebuggingEnabled(false)' in java() and 'debuggable false' in read(PROJECT, 'app/build.gradle'))
     check('AC6 no backup', lambda: app().get(A + 'allowBackup') == 'false')
     check('AC6 only the INTERNET permission', lambda: [p.get(A + 'name') for p in manifest().findall('uses-permission')] == ['android.permission.INTERNET'])
+    check('TV-2 AC1 opening: dark, the four bars of the icon and the name', lambda: view('splash').get(A + 'background') == '#000000' and [b.get(A + 'background') for b in view('bars')] == [p.get(A + 'fillColor') for p in res('drawable/ic_launcher.xml')][1:] and any(e.get(A + 'text') == '@string/brand' for e in view('splash').iter()) and '<string name="brand">AuraStream</string>' in read(PROJECT, 'app/src/main/res/values/strings.xml'))
+    check('TV-2 AC1 no white screen: black window and black WebView', lambda: 'windowBackground">@android:color/black' in read(PROJECT, 'app/src/main/res/values/styles.xml') and 'webView.setBackgroundColor(Color.BLACK)' in java())
+    check('TV-2 AC1 the opening comes in smoothly and leaves when the site is visible', lambda: 'alpha(1f)' in method('startOpening') and 'state.pageVisible()' in method('onPageCommitVisible'))
+    check('TV-2 AC2 the site starts loading in onCreate, without waiting for the animation', lambda: 'load();' in method('onCreate') and 'loadUrl(NavigationPolicy.START_URL)' in method('load') and not re.search(r'withEndAction\([^;]*load|onAnimationEnd', java()))
+    check('TV-2 AC2 no video in the opening', lambda: not re.search(r'VideoView|MediaPlayer|AnimationDrawable', java()) and not os.path.exists(os.path.join(PROJECT, 'app/src/main/res/raw')))
+    check('TV-2 AC2 the WebView takes no key while covered and gets the focus back', lambda: all(s in method('render') for s in ['webView.setFocusable(false)', 'webView.setFocusableInTouchMode(true)', 'webView.requestFocus()', 'retry.requestFocus()']))
+    check('TV-2 AC3 only failures of the main page count', lambda: all('state.loadFailed(request.isForMainFrame())' in method(m) for m in ['onReceivedError', 'onReceivedHttpError']))
+    check('TV-2 AC3 time limit armed on each load and disarmed outside the opening', lambda: 'postDelayed(timeout, LoadState.TIMEOUT_MS)' in method('load') and 'removeCallbacks(timeout)' in method('render') and 'removeCallbacks(timeout)' in method('onDestroy'))
+    check('TV-2 AC3 message and a try again button that OK presses', lambda: view('retry').tag == 'Button' and view('retry').get(A + 'text') == '@string/retry' and any(e.get(A + 'text') == '@string/load_error' for e in view('error').iter()) and 'retry.setOnClickListener' in java())
+    check('TV-2 AC3 back leaves the app when the site is not on screen', lambda: re.search(r'if \(state\.backLeaves\(\)\) \{\s*finish\(\);\s*return;', method('onBackPressed')))
+    check('TV-2 every resource used exists and every XML parses', resources_resolve)
 
 
 def apk(path):
