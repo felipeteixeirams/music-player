@@ -886,6 +886,25 @@
    "resultado": null,
    "frente": "TV",
    "validar": true
+  },
+  {
+   "id": "TV-2",
+   "titulo": "Abertura animada do app de TV",
+   "fase": "pronto",
+   "faseDesde": "2026-12-30T02:22",
+   "risco": "normal",
+   "arquivos": [
+    "native/android-tv",
+    "docs/masters/design-system.md",
+    "docs/README.md",
+    "docs/specs/current/tv-splash.spec.md"
+   ],
+   "spec": "docs/specs/current/tv-splash.spec.md",
+   "dep": null,
+   "obs": "",
+   "resultado": null,
+   "frente": "TV",
+   "validar": true
   }
  ]
 }
