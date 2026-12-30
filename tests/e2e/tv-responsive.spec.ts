@@ -494,3 +494,146 @@ test.describe('TV-4: a página avisa o app de TV quando o app está pintado', ()
     expect(await mark(page)).toBe('pending');
   });
 });
+
+test.describe('TV-6: cursor do controle no menu lateral e nas músicas', () => {
+  /** The TV box of the report: a 960x540 window with the shell's user agent. */
+  async function open(browser: Browser) {
+    const context = await browser.newContext({ viewport: { width: 960, height: 540 }, userAgent: `${WEBVIEW_UA}${shellSuffix()}` });
+    const page = await context.newPage();
+    await stubApi(page);
+    await page.goto('/');
+    await expect(page.locator('section[aria-label="Top Hits"]')).toBeVisible();
+    return { context, page };
+  }
+  const item = (page: Page, name: 'Início' | 'Rádio' | 'Biblioteca' | 'Buscar' | 'Ajustes') =>
+    name === 'Ajustes' ? page.locator('aside').getByRole('button', { name: 'Abrir ajustes' }) : nav(page, name);
+  const look = (target: Locator) => target.evaluate((el) => ({ bg: getComputedStyle(el).backgroundColor, color: getComputedStyle(el).color }));
+  const NONE = 'rgba(0, 0, 0, 0)';
+  const ACCENT = 'rgb(235, 72, 84)';
+  const press = async (page: Page, key: string, times = 1) => {
+    for (let i = 0; i < times; i += 1) await page.keyboard.press(key);
+  };
+
+  /** The cursor in the content: a border, whole on screen, under no header and no mini player. */
+  async function cursorShown(page: Page, step: string) {
+    const state = await page.evaluate(() => {
+      const el = document.activeElement as HTMLElement;
+      const rect = el.getBoundingClientRect();
+      const style = getComputedStyle(el);
+      const header = document.querySelector('header')!.getBoundingClientRect();
+      const bar = document.querySelector('[data-tv-bar]')?.getBoundingClientRect();
+      return {
+        inMain: Boolean(el.closest('main')),
+        border: style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) >= 2,
+        top: rect.top - (el.closest('main') ? Math.max(0, header.bottom) : 0),
+        under: (bar && bar.height > 0 ? bar.top : window.innerHeight) - rect.bottom
+      };
+    });
+    expect(state.inMain, `${step}: fora do conteúdo`).toBe(true);
+    expect(state.border, `${step}: sem borda`).toBe(true);
+    expect(state.top, `${step}: acima da tela ou sob o topo`).toBeGreaterThanOrEqual(0);
+    expect(state.under, `${step}: fora da tela ou sob o mini player`).toBeGreaterThanOrEqual(0);
+  }
+
+  test('INV-TV-06 TV-6 AC1: ao abrir o app de TV o cursor está no "Início" do menu, sem apertar nada', async ({ browser }) => {
+    const { context, page } = await open(browser);
+    await expect(item(page, 'Início')).toBeFocused();
+    expect((await look(item(page, 'Início'))).bg).toBe(ACCENT);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    await context.close();
+  });
+
+  test('INV-TV-06 TV-6 AC2: o preenchimento é o cursor; a tela atual sem o cursor fica só com a cor do texto', async ({ browser }) => {
+    const { context, page } = await open(browser);
+    await press(page, 'ArrowDown');
+    await expect(item(page, 'Rádio')).toBeFocused();
+    await expect.poll(async () => (await look(item(page, 'Rádio'))).bg).toBe(ACCENT);
+    await expect.poll(async () => look(item(page, 'Início'))).toEqual({ bg: NONE, color: ACCENT });
+    await context.close();
+  });
+
+  test('INV-TV-07 TV-6 AC3: cima e baixo andam no menu até Ajustes, sem trocar de tela nem rolar; OK abre', async ({ browser }) => {
+    const { context, page } = await open(browser);
+    await item(page, 'Início').focus();
+    for (const name of ['Rádio', 'Biblioteca', 'Buscar', 'Ajustes', 'Ajustes'] as const) {
+      await press(page, 'ArrowDown');
+      await expect(item(page, name)).toBeFocused();
+    }
+    for (const name of ['Buscar', 'Biblioteca', 'Rádio', 'Início', 'Início'] as const) {
+      await press(page, 'ArrowUp');
+      await expect(item(page, name)).toBeFocused();
+    }
+    await expect(page.getByRole('heading', { level: 1, name: 'Início' })).toBeVisible();
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    await press(page, 'ArrowDown');
+    await press(page, 'Enter');
+    await expect(page.getByRole('heading', { level: 1, name: 'Rádio' })).toBeVisible();
+    await expect(item(page, 'Rádio')).toBeFocused();
+    await context.close();
+  });
+
+  test('INV-TV-07 TV-6 AC4: direita entra no conteúdo e esquerda volta ao item da tela atual, não ao mais próximo', async ({ browser }) => {
+    const { context, page } = await open(browser);
+    await item(page, 'Início').focus();
+    await press(page, 'ArrowRight');
+    await cursorShown(page, 'direita');
+    // Far down the page the nearest menu item is "Ajustes"
+    await press(page, 'ArrowDown', 7);
+    await cursorShown(page, 'baixo');
+    await press(page, 'ArrowLeft', 1);
+    for (let i = 0; i < 6 && (await focusRegion(page)) === 'main'; i += 1) await press(page, 'ArrowLeft');
+    await expect(item(page, 'Início')).toBeFocused();
+    await press(page, 'ArrowRight');
+    await cursorShown(page, 'direita de novo');
+    await context.close();
+  });
+
+  test('INV-TV-08 TV-6 AC5: no conteúdo o cursor é a borda, sempre na tela e livre do mini player', async ({ browser }) => {
+    const { context, page } = await open(browser);
+    await item(page, 'Início').focus();
+    await press(page, 'ArrowRight');
+    await ok(page.locator('section[aria-label="Top Hits"] [role=button]').first());
+    await expect(page.locator('[data-tv-bar]')).toBeVisible();
+    await expect(async () => cursorShown(page, 'ao aparecer o mini player')).toPass({ timeout: 3000 });
+    for (let i = 0; i < 16; i += 1) {
+      await press(page, 'ArrowDown');
+      // The mini player is reached only after the last row
+      if ((await focusRegion(page)) !== 'main') break;
+      await cursorShown(page, `baixo ${i + 1}`);
+      // The song, not the small button inside its card or row
+      expect(await page.evaluate(() => Boolean(document.activeElement?.parentElement?.closest('[role="button"]'))), `baixo ${i + 1}: num botão dentro da música`).toBe(false);
+    }
+    await context.close();
+  });
+
+  test('INV-TV-09 TV-6 AC6: quando o "voltar" leva ao Início, o cursor vai para o "Início" do menu', async ({ browser }) => {
+    const { context, page } = await open(browser);
+    for (const tab of ['Rádio', 'Biblioteca', 'Buscar'] as const) {
+      await ok(item(page, tab));
+      await expect(page.getByRole('heading', { level: 1, name: tab })).toBeVisible();
+      expect(await back(page)).toBe(true);
+      await expect(page.getByRole('heading', { level: 1, name: 'Início' })).toBeVisible();
+      await expect(item(page, 'Início')).toBeFocused();
+    }
+    await context.close();
+  });
+
+  test('INV-TV-07 TV-6 AC3: no computador, a primeira seta vai ao menu; com mouse nada muda', async ({ page }) => {
+    await page.setViewportSize({ width: 960, height: 540 });
+    await stubApi(page);
+    await page.goto('/');
+    await expect(page.locator('section[aria-label="Top Hits"]')).toBeVisible();
+    expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
+    expect(await look(item(page, 'Início'))).toEqual({ bg: ACCENT, color: 'rgb(255, 255, 255)' });
+
+    await press(page, 'ArrowDown');
+    await expect(item(page, 'Início')).toBeFocused();
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    await press(page, 'ArrowDown');
+    await expect(item(page, 'Rádio')).toBeFocused();
+
+    // Back to the mouse: the current screen is filled again
+    await page.locator('header').click();
+    await expect.poll(async () => look(item(page, 'Início'))).toEqual({ bg: ACCENT, color: 'rgb(255, 255, 255)' });
+  });
+});

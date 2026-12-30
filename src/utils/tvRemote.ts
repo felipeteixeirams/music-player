@@ -335,6 +335,101 @@ function installLevelFocus(): () => void {
   };
 }
 
+/*
+ * TV-6: the cursor where there is a side menu. `<html data-cursor="keys">` says the remote or the keyboard is in use
+ * (index.css draws the cursor only then); a tap or a click takes it away, so touch and mouse look as before.
+ */
+const SIDE_MENU = '[data-side-menu]';
+/** A bar fixed over the content (the mini player of the wide screen). */
+const FIXED_BAR = '[data-tv-bar]';
+
+const setCursorKeys = (on: boolean) => {
+  if (on) document.documentElement.dataset.cursor = 'keys';
+  else delete document.documentElement.dataset.cursor;
+};
+
+const sideMenu = (): HTMLElement | undefined => {
+  const menu = document.querySelector<HTMLElement>(SIDE_MENU);
+  return menu && isVisibleElement(menu) ? menu : undefined;
+};
+
+const currentMenuItem = () => sideMenu()?.querySelector<HTMLElement>('[aria-current="page"]') ?? undefined;
+
+/** Puts the cursor on the menu item of the screen shown. With `onlyIfIdle`, never takes the focus from something else. */
+export function focusCurrentMenuItem({ onlyIfIdle = false } = {}): void {
+  if (onlyIfIdle && ((document.activeElement && document.activeElement !== document.body) || openOverlays().length > 0)) return;
+  currentMenuItem()?.focus({ preventScroll: true });
+}
+
+/** Scrolls the focused item of the content back into the free part of the screen (the mini player just came up). */
+export function revealCursor(): void {
+  const active = document.activeElement;
+  if (document.documentElement.dataset.cursor !== 'keys' || !(active instanceof HTMLElement) || !active.closest('main')) return;
+  active.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'auto' });
+}
+
+/** Where "right" from the menu goes: the last item of the content that had the cursor, or the first one on screen. */
+function enterContent(candidates: HTMLElement[], last: HTMLElement | undefined): HTMLElement | undefined {
+  if (last && candidates.includes(last)) return last;
+  const usable = candidates.filter((el) => !isEditableElement(el));
+  const inMain = usable.filter((el) => el.closest('main'));
+  const onScreen = inMain.find((el) => {
+    const rect = el.getBoundingClientRect();
+    return rect.top >= 0 && rect.bottom <= window.innerHeight && rect.right <= window.innerWidth;
+  });
+  return onScreen ?? inMain[0] ?? usable[0];
+}
+
+/** The next item with a side menu on screen: the menu is a column of its own, left only from the first column. */
+function moveWithSideMenu(
+  menu: HTMLElement,
+  current: HTMLElement,
+  candidates: HTMLElement[],
+  direction: SpatialDirection,
+  lastContent: HTMLElement | undefined
+): HTMLElement | undefined {
+  const content = candidates.filter((el) => el !== current && !menu.contains(el));
+  if (menu.contains(current)) {
+    if (direction === 'right') return enterContent(content, lastContent);
+    if (direction === 'left') return undefined;
+    const items = candidates.filter((el) => menu.contains(el));
+    return items[items.indexOf(current) + (direction === 'down' ? 1 : -1)];
+  }
+
+  const bar = current.closest(FIXED_BAR);
+  const from = current.getBoundingClientRect();
+  const nearest = (pool: HTMLElement[]) =>
+    pool[findSpatialCandidate(from, pool.map((el) => el.getBoundingClientRect()), direction)];
+
+  if (direction === 'left' || direction === 'right') {
+    let row = content.filter((el) => el.closest(FIXED_BAR) === bar);
+    if (direction === 'left') {
+      // Only what is on the same row: otherwise a row as wide as the screen would send "left" to another line
+      row = row.filter((el) => {
+        const rect = el.getBoundingClientRect();
+        return overlapLength(from.top, from.bottom, rect.top, rect.bottom) > 0;
+      });
+      return nearest(row) ?? currentMenuItem();
+    }
+    return nearest(row);
+  }
+  // The bar over the content is reached only when the content has nothing further
+  const target = nearest(content.filter((el) => !el.closest(FIXED_BAR))) ?? nearest(content);
+  // Coming from outside, the song itself (card or row), not a small button inside it; from such a button, its column
+  const outer = target?.parentElement?.closest<HTMLElement>('[role="button"]');
+  return outer && content.includes(outer) && !current.parentElement?.closest('[role="button"]') ? outer : target;
+}
+
+/** Nothing further up or down: scrolls what is left of the page without taking the cursor off the screen. */
+function scrollAround(current: HTMLElement, direction: SpatialDirection): void {
+  if ((direction !== 'up' && direction !== 'down') || !current.closest('main, header')) return;
+  const rect = current.getBoundingClientRect();
+  const margin = parseFloat(window.getComputedStyle(current).scrollMarginBottom) || 0;
+  const room = direction === 'down' ? rect.top : window.innerHeight - margin - rect.bottom;
+  const step = Math.min(120, Math.max(0, room));
+  window.scrollBy({ top: direction === 'down' ? step : -step });
+}
+
 export interface RemoteNavigationHandlers {
   onBack?: () => boolean;
   onTogglePlayPause?: () => void;
@@ -347,6 +442,15 @@ export interface RemoteNavigationHandlers {
  * Uses bubble phase so components that handle specific arrow keys (e.g. queue reordering) take precedence.
  */
 export function installRemoteNavigation(handlers: RemoteNavigationHandlers): () => void {
+  // The last item of the content that had the cursor: "right" from the side menu goes back to it
+  let lastContent: HTMLElement | undefined;
+  const onFocusIn = (event: FocusEvent) => {
+    if (event.target instanceof HTMLElement && event.target.closest('main')) lastContent = event.target;
+  };
+  const onCursorKey = (event: KeyboardEvent) => {
+    if ((directionFromKey(event.key, event.keyCode) || event.key === 'Tab') && !isEditableElement(document.activeElement)) setCursorKeys(true);
+  };
+  const onPointerDown = () => setCursorKeys(false);
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
 
@@ -401,11 +505,15 @@ export function installRemoteNavigation(handlers: RemoteNavigationHandlers): () 
     const candidates = Array.from(scope.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(isVisibleElement);
     if (candidates.length === 0) return;
 
-    const currentEl = active instanceof HTMLElement && scope.contains(active) && isVisibleElement(active) ? active : null;
+    // The body is not an item: measured from it (the middle of the whole page), an arrow would jump far down
+    const currentEl =
+      active instanceof HTMLElement && active !== document.body && scope.contains(active) && isVisibleElement(active) ? active : null;
+    const menu = scope === document.body ? sideMenu() : undefined;
 
     if (!currentEl) {
       event.preventDefault();
       const preferred =
+        (menu && currentMenuItem()) ??
         candidates.find((el) => el.getAttribute('aria-current') === 'page') ??
         candidates[0];
       preferred.focus({ preventScroll: true });
@@ -417,14 +525,21 @@ export function installRemoteNavigation(handlers: RemoteNavigationHandlers): () 
       return;
     }
 
-    const filtered = candidates.filter((el) => el !== currentEl);
-    const currentRect = currentEl.getBoundingClientRect();
-    const candidateRects = filtered.map((el) => el.getBoundingClientRect());
-    const matchIdx = findSpatialCandidate(currentRect, candidateRects, direction);
-
-    if (matchIdx >= 0) {
+    let target: HTMLElement | undefined;
+    if (menu) {
+      // With a side menu the arrows never scroll the page on their own: the cursor would leave the screen
       event.preventDefault();
-      const target = filtered[matchIdx];
+      target = moveWithSideMenu(menu, currentEl, candidates, direction, lastContent);
+      if (!target) scrollAround(currentEl, direction);
+    } else {
+      const filtered = candidates.filter((el) => el !== currentEl);
+      const currentRect = currentEl.getBoundingClientRect();
+      const candidateRects = filtered.map((el) => el.getBoundingClientRect());
+      target = filtered[findSpatialCandidate(currentRect, candidateRects, direction)];
+      if (target) event.preventDefault();
+    }
+
+    if (target) {
       target.focus({ preventScroll: true });
       target.scrollIntoView({
         block: 'nearest',
@@ -434,14 +549,22 @@ export function installRemoteNavigation(handlers: RemoteNavigationHandlers): () 
     }
   };
 
+  window.addEventListener('keydown', onCursorKey, true);
+  window.addEventListener('pointerdown', onPointerDown, true);
+  document.addEventListener('focusin', onFocusIn);
   window.addEventListener('keydown', onKeyDown);
   const tv = isRemoteDevice();
+  if (tv) setCursorKeys(true);
   const removeLevelFocus = tv ? installLevelFocus() : undefined;
   // Tells the Android shell that the page handles "back" on its own, one level at a time (NavigationPolicy.BACK_SCRIPT)
   if (tv) document.documentElement.dataset.tvBack = 'page';
   return () => {
+    window.removeEventListener('keydown', onCursorKey, true);
+    window.removeEventListener('pointerdown', onPointerDown, true);
+    document.removeEventListener('focusin', onFocusIn);
     window.removeEventListener('keydown', onKeyDown);
     removeLevelFocus?.();
+    setCursorKeys(false);
     delete document.documentElement.dataset.tvBack;
   };
 }

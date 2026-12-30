@@ -60,6 +60,10 @@ O app segue a linguagem visual do Apple Music: fundo preto, texto branco com ní
 - **INV-TV-03:** na TV, com uma confirmação, folha ou menu aberto, as setas ficam dentro do que está por cima e o item focado rola para ficar visível.
 - **INV-TV-04:** o app de Android TV acrescenta `AuraStreamTV (Android TV)` ao identificador do navegador (`NavigationPolicy.USER_AGENT_SUFFIX`), e o modo leve liga no automático. Um APK anterior continua sem isso.
 - **INV-TV-05:** o app de TV mostra uma abertura só: a nativa fica até o site dizer que o app está pintado. `index.html` nasce com `<html data-app-paint="pending">` e `src/main.tsx` troca para `painted` quando `#splash` saiu e há algo desenhado em `#root` (app, login ou tela de erro). Sem isso em 30 s, o app de TV mostra o erro; um site sem a marca aparece no primeiro desenho. Não tire nem renomeie o atributo: o APK instalado depende dele.
+- **INV-TV-06:** com menu lateral e uso por controle ou teclado (`<html data-cursor="keys">`, `src/utils/tvRemote.ts`), o cursor no menu é o preenchimento de destaque e a tela atual sem o cursor fica marcada só pela cor do texto. No navegador de TV o app abre com o cursor no item da tela atual. Um toque ou clique tira a marca; com toque e mouse nada muda.
+- **INV-TV-07:** com menu lateral, cima e baixo no menu andam de item em item sem trocar de tela nem rolar (OK abre); direita vai ao conteúdo; esquerda, na primeira coluna, volta ao item da tela atual, nunca ao mais próximo. Sem nada focado, a primeira seta põe o cursor no item da tela atual (o `body` nunca é ponto de partida).
+- **INV-TV-08:** no conteúdo o cursor é uma borda, sempre na tela e acima do mini player (`data-tv-bar`, `scroll-margin` em `src/index.css`); as setas não rolam a página a ponto de o esconder, e cima e baixo pousam na música, não num botão dentro dela.
+- **INV-TV-09:** quando o "voltar" troca de tela (aba), o cursor vai para o item do menu da tela mostrada. Voltar de menu, folha ou página segue o INV-TV-02.
 - **INV-HOME-02:** as curtidas entram no ranking dos artistas dos cartões "Feito para você" e "Estação de descoberta" com 3 pontos cada (`LIKE_WEIGHT`), igual a 3 reproduções: um artista só curtido, nunca tocado, já aparece. Reprodução recente (30 dias) vale 2 e antiga vale 1, como antes. Os cartões são refeitos quando a ordem dos 3 primeiros muda (`usePersonalMixes`).
 
 ## Atualização deste master
@@ -67,7 +71,7 @@ O app segue a linguagem visual do Apple Music: fundo preto, texto branco com ní
 Atualize ao mudar a direção visual, o conjunto de tokens ou o estado das fases. Detalhes e critérios pertencem ao satélite.
 
 - [Navegação pelo controle remoto](../specs/current/tv-remote-navigation.spec.md) (TV-1, implementado em 2026-12-30, INV-TV-01 a 04; a conferir na TV).
-- [Cursor do controle no menu](../specs/current/tv-menu-cursor.spec.md) (TV-6, decidido em 2026-12-30, não implementado).
+- [Cursor do controle no menu](../specs/current/tv-menu-cursor.spec.md) (TV-6, implementado em 2026-12-30, INV-TV-06 a 09; a conferir na TV).
 - [Chave de assinatura fixa do app de TV](../specs/current/tv-signing-key.spec.md) (TV-5, implementado em 2026-12-30; a chave ainda não foi cadastrada, a conferir no GitHub e na TV).
 - [Uma abertura só no app de TV](../specs/current/tv-single-splash.spec.md) (TV-4, implementado em 2026-12-30, INV-TV-05; a compilar no CI e conferir na TV).
 - [Abertura do app de TV](../specs/current/tv-splash.spec.md) (TV-2, implementado em 2026-12-30 em `native/android-tv/`, a compilar no CI e conferir na TV).

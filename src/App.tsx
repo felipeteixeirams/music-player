@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef } from 'react';
 import { AudioProvider, useAudio } from './context/AudioContext';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { PlaylistsProvider, usePlaylists } from './context/PlaylistsContext';
@@ -59,7 +59,7 @@ import type { PodcastShowSummary } from './types/music';
 import { HistoricCdsRow } from './components/HistoricCdsRow';
 import { useHistoricMatches } from './hooks/useHistoricMatches';
 import { useTvMode } from './hooks/useTvMode';
-import { installRemoteNavigation, isRemoteDevice } from './utils/tvRemote';
+import { focusCurrentMenuItem, installRemoteNavigation, isRemoteDevice, revealCursor } from './utils/tvRemote';
 
 /** How many tracks of each collection go into the mixed list on the home screen. */
 const MIX_TRACKS_PER_CATEGORY = 2;
@@ -433,6 +433,7 @@ const MusicAppContent: React.FC = () => {
     ...(activeMix ? [`mix:${activeMix.id}`] : [])
   ];
 
+  const cursorFollowsBack = useRef(false);
   const remoteBackRef = useRef<() => boolean>(() => false);
   remoteBackRef.current = () => {
     if (isSettingsOpen) {
@@ -478,11 +479,25 @@ const MusicAppContent: React.FC = () => {
     }
     // On a TV only the home leaves the app: at the first screen of another tab, "back" goes there
     if (isRemoteDevice() && activeTab !== 'home') {
+      cursorFollowsBack.current = true;
       handleSelectTab('home');
       return true;
     }
     return false;
   };
+
+  // When "back" changes the screen, the cursor of the side menu goes along (INV-TV-09)
+  useLayoutEffect(() => {
+    if (!cursorFollowsBack.current) return;
+    cursorFollowsBack.current = false;
+    focusCurrentMenuItem();
+  }, [activeTab]);
+
+  // The mini player coming up must not cover the item with the cursor (INV-TV-08)
+  const hasMiniPlayer = Boolean(currentTrack);
+  useEffect(() => {
+    if (hasMiniPlayer) revealCursor();
+  }, [hasMiniPlayer]);
 
   const mediaControlRef = useRef({ togglePlayPause, playNext, playPrevious });
   mediaControlRef.current = { togglePlayPause, playNext, playPrevious };
@@ -897,7 +912,7 @@ const MusicAppContent: React.FC = () => {
       {/* Navigation: Sidebar + docked mini player on widescreen/TV, floating capsule on mobile/portrait */}
       {isWidescreen ? (
         currentTrack && (
-          <div className="fixed bottom-4 left-60 xl:left-68 right-0 z-40 px-6 pointer-events-none">
+          <div data-tv-bar className="fixed bottom-4 left-60 xl:left-68 right-0 z-40 px-6 pointer-events-none">
             <div className="mx-auto max-w-3xl flex flex-col gap-2 pointer-events-auto">
               <PlaybackNotice />
               <MiniPlayer />
