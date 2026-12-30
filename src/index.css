@@ -315,6 +315,36 @@ select:focus-visible {
 }
 
 /*
+ * Cursor of the remote or keyboard where there is a side menu (TV-6, `data-cursor` set by src/utils/tvRemote.ts; a tap
+ * or a click removes it). In the menu the cursor is the fill, and the current screen without it keeps only the text
+ * color (INV-TV-06). In the content it is a border that fits inside the carousels, clear of the mini player (INV-TV-08).
+ */
+html[data-cursor='keys'] [data-side-menu] button[aria-current='page']:not(:focus) {
+  background: transparent;
+  color: var(--color-accent);
+}
+
+html[data-cursor='keys'] [data-side-menu] button:focus {
+  background: var(--color-accent);
+  color: #fff;
+  outline: none;
+}
+
+html[data-cursor='keys'] [data-side-menu] ~ div :focus-visible {
+  outline: 3px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
+/* A row that scrolls sideways clips what goes past its items: the border goes inside them */
+html[data-cursor='keys'] [data-side-menu] ~ div .overflow-x-auto > button:focus-visible {
+  outline-offset: -3px;
+}
+
+html[data-cursor='keys'] [data-side-menu] ~ div main :focus {
+  scroll-margin-block: 1rem 7rem;
+}
+
+/*
  * Smart TV / Low-Power Performance Profile (`html.tv-perf` set by `src/utils/tvMode.ts`):
  * Replaces multi-pass CSS backdrop blurs and continuous decorative animations with crisp opaque elevated surfaces
  * so low-power Smart TV browsers stay responsive and smooth.

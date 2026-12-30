@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Home, Search, Library, Radio, Settings, Music2 } from 'lucide-react';
 import type { AppTab } from './BottomNavBar';
+import { focusCurrentMenuItem, isRemoteDevice } from '../utils/tvRemote';
 
 interface SideNavBarProps {
   activeTab: AppTab;
@@ -20,8 +21,13 @@ const TABS = [
  * Sized for comfortable 10-foot TV legibility and spatial D-pad remote focus.
  */
 export const SideNavBar: React.FC<SideNavBarProps> = ({ activeTab, onSelectTab, onOpenSettings }) => {
+  // On a TV the app opens with the cursor on the current item (INV-TV-06): only there, a mouse or a finger gets none
+  useEffect(() => {
+    if (isRemoteDevice()) focusCurrentMenuItem({ onlyIfIdle: true });
+  }, []);
+
   return (
-    <aside className="w-60 xl:w-68 shrink-0 sticky top-0 h-dvh border-r border-separator bg-elevated/60 flex flex-col justify-between p-4 select-none z-30">
+    <aside data-side-menu className="w-60 xl:w-68 shrink-0 sticky top-0 h-dvh border-r border-separator bg-elevated/60 flex flex-col justify-between p-4 select-none z-30">
       <div className="space-y-6">
         {/* Brand wordmark */}
         <div className="flex items-center gap-2.5 px-3 pt-2">
