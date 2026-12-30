@@ -1010,6 +1010,29 @@
    "validar": true,
    "rodadasCorrecao": 1,
    "validacao": "pendente"
+  },
+  {
+   "id": "TV-6",
+   "titulo": "Cursor do controle: preenchido no menu, borda nas músicas",
+   "fase": "pronto",
+   "faseDesde": "2026-12-30T03:54",
+   "risco": "normal",
+   "arquivos": [
+    "src/App.tsx",
+    "src/components",
+    "src/utils/tvRemote.ts",
+    "src/index.css",
+    "tests/e2e/tv-responsive.spec.ts",
+    "docs/masters/design-system.md",
+    "docs/README.md",
+    "docs/specs/current/tv-menu-cursor.spec.md"
+   ],
+   "spec": "docs/specs/current/tv-menu-cursor.spec.md",
+   "dep": null,
+   "obs": "",
+   "resultado": null,
+   "frente": "TV",
+   "validar": true
   }
  ]
 }

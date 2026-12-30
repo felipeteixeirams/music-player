@@ -67,6 +67,7 @@ O app segue a linguagem visual do Apple Music: fundo preto, texto branco com ní
 Atualize ao mudar a direção visual, o conjunto de tokens ou o estado das fases. Detalhes e critérios pertencem ao satélite.
 
 - [Navegação pelo controle remoto](../specs/current/tv-remote-navigation.spec.md) (TV-1, implementado em 2026-12-30, INV-TV-01 a 04; a conferir na TV).
+- [Cursor do controle no menu](../specs/current/tv-menu-cursor.spec.md) (TV-6, decidido em 2026-12-30, não implementado).
 - [Chave de assinatura fixa do app de TV](../specs/current/tv-signing-key.spec.md) (TV-5, implementado em 2026-12-30; a chave ainda não foi cadastrada, a conferir no GitHub e na TV).
 - [Uma abertura só no app de TV](../specs/current/tv-single-splash.spec.md) (TV-4, implementado em 2026-12-30, INV-TV-05; a compilar no CI e conferir na TV).
 - [Abertura do app de TV](../specs/current/tv-splash.spec.md) (TV-2, implementado em 2026-12-30 em `native/android-tv/`, a compilar no CI e conferir na TV).
